@@ -1,12 +1,14 @@
 {
   "name": "rahle",
+  "description": "A study clock for the side monitor: focus timer, tasks, exam countdowns and ambient sound",
   "private": true,
   "version": "0.1.0",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
     "test": "cargo test -p rahle-core && node --test \"ui/js/*.test.js\"",
-    "test:e2e": "cargo build -p rahle && node --test \"tests/e2e/*.test.mjs\""
+    "test:e2e": "cargo build -p rahle && node --test \"tests/e2e/*.test.mjs\"",
+    "screenshots": "cargo build -p rahle && node tests/e2e/screenshots.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

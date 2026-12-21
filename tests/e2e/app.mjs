@@ -103,6 +103,9 @@ export async function launch({ exe, dataDir, profileDir, port }) {
   };
 
   await until(`return Boolean(window.__TAURI__) && document.querySelector('#face').childElementCount > 0;`, 'the board to draw');
+  // Chromium drops input until the page has painted once, so a click sent before that vanishes.
+  await until(`return performance.getEntriesByType('paint').some((p) => p.name === 'first-contentful-paint');`, 'the first paint');
+  await page(`await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));`);
 
   return {
     page, until, click, type, pressEnter, snapshot, screenshot,
