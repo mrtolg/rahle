@@ -2,7 +2,7 @@ import { api, on } from './api.js';
 import { createTicker, renderClock } from './clock.js';
 import { cueFor } from './cue.js';
 import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } from './deadlines.js';
-import { renderDayline, toggleRulerZoom } from './dayline.js';
+import { renderDayline } from './dayline.js';
 import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
 import { durationText } from './format.js';
@@ -136,7 +136,6 @@ const SHORTCUTS = {
   t: () => !isMini() && (showLists(), openTaskForm()),
   d: () => !isMini() && (showLists(), openDeadlineForm()),
   i: () => !isMini() && weekSheet.show(),
-  z: () => !isMini() && toggleRulerZoom(),
   ',': () => !isMini() && openSettings(),
 };
 

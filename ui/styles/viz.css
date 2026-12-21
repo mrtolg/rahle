@@ -33,6 +33,9 @@
   position: absolute; right: 0; bottom: 1px;
   font-size: 0.9375rem; line-height: 1; color: var(--muted);
 }
+.rl-hour.focus { top: 3.5rem; font-size: 1.3rem; font-weight: 600; color: var(--fg); }
+.rl-hour.half { top: 3.55rem; font-size: 0.8125rem; }
+.rl-hour.context { top: 3.6rem; }
 .wk-ref.crowded .wk-ref-label { display: none; }
 
 .wk-col {
@@ -95,22 +98,25 @@ li > .pace { display: flex; align-items: center; gap: 0.7rem; }
 }
 
 /* ---------- Ruler ---------- */
-#dayline { min-width: 0; --pad: 1.1rem; }
+#dayline { min-width: 0; --pad: 2rem; }
 .rl-head {
   display: flex; align-items: center; gap: 1.25rem; min-height: 1.9rem; margin-inline: var(--pad);
   font-size: var(--small);
 }
 .rl-next { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rl-head .text { margin-right: -0.7rem; white-space: nowrap; }
-.rl-head .text[aria-pressed="true"] { color: var(--fg); }
 
-.rl { position: relative; height: 4.4rem; margin-inline: var(--pad); }
+.rl { position: relative; height: 4.9rem; margin-inline: var(--pad); }
+/* The stretch around now is drawn at a larger scale; the band marks where the scale changes. */
+.rl-focus {
+  position: absolute; top: 0.35rem; bottom: 0; box-sizing: content-box; margin-left: -0.5rem; padding-inline: 0.5rem;
+  border-radius: 10px; background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
 .rl-edge, .rl-past { position: absolute; left: 0; top: 2.5rem; height: 1px; }
 .rl-edge { right: 0; background: var(--line); }
 /* The part of the day that is already behind. */
 .rl-past { height: 2px; margin-top: -0.5px; background: var(--muted); }
 .rl-tick { position: absolute; top: 2.5rem; width: 1px; height: 0.28rem; margin-left: -0.5px; background: var(--track); }
-.rl-tick.hour { height: 0.5rem; }
+.rl-tick.hour { height: 0.5rem; background: var(--muted); }
 .rl-tick.major { height: 0.75rem; background: var(--muted); }
 .rl-hour {
   position: absolute; top: 3.4rem; transform: translateX(-50%);

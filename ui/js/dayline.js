@@ -1,6 +1,6 @@
 import { $, h, setText } from './dom.js';
-import { durationText, pad2, timeText } from './format.js';
-import { daySummary, nextUp, rulerRange, tickSteps } from './ruler.js';
+import { durationText, timeText } from './format.js';
+import { daySummary, layoutTicks, nextUp, rulerScale } from './ruler.js';
 import { state } from './state.js';
 import { liveFocusMs } from './timing.js';
 
@@ -12,11 +12,8 @@ const LABEL_MIN_PX = 58;
 
 const summary = h('p', { class: 'rl-sum' });
 const upcoming = h('p', { class: 'rl-next' });
-const zoomLabel = h('span', { text: 'Yakınlaştır' });
-const zoomButton = h('button', { class: 'text', type: 'button', 'aria-pressed': 'false' }, zoomLabel, h('kbd', { text: 'Z' }));
 const track = h('div', { class: 'rl', role: 'img' });
 
-let zoomed = false;
 let key = '';
 
 const pct = (v) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(3)}%`;
@@ -27,24 +24,13 @@ function place(el, left, width) {
   return el;
 }
 
-function buildTicks(start, end, width) {
-  const pxPerHour = width / ((end - start) / HOUR);
-  const { labelEvery, minor } = tickSteps(pxPerHour);
-  const out = [];
-  for (let at = start; at <= end; at += minor * MIN) {
-    const date = new Date(at);
-    // The last tick of a whole day is the next midnight, which the ruler calls 24.
-    const hour = at === end && date.getHours() === 0 ? 24 : date.getHours();
-    const onHour = date.getMinutes() === 0;
-    const major = onHour && hour % labelEvery === 0;
-    const left = (at - start) / (end - start);
-    out.push(place(h('span', { class: major ? 'rl-tick major' : onHour ? 'rl-tick hour' : 'rl-tick', 'aria-hidden': 'true' }), left));
-    if (major) {
-      const text = pxPerHour >= 180 ? `${pad2(hour)}:00` : pad2(hour);
-      out.push(place(h('span', { class: 'rl-hour num', 'aria-hidden': 'true', text }), left));
-    }
-  }
-  return out;
+function buildTicks(scale, width) {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const { ticks, labels } = layoutTicks(scale, width, rem);
+  return [
+    ...ticks.map((t) => place(h('span', { class: `rl-tick ${t.size}`, 'aria-hidden': 'true' }), t.left)),
+    ...labels.map((l) => place(h('span', { class: `rl-hour ${l.kind} num`, 'aria-hidden': 'true', text: l.text }), l.left)),
+  ];
 }
 
 function ghostOf(timer, now) {
@@ -55,7 +41,7 @@ function ghostOf(timer, now) {
 
 export function renderDayline(snap, now) {
   if (!root) return;
-  if (!track.isConnected) root.replaceChildren(h('div', { class: 'rl-head' }, summary, upcoming, zoomButton), track);
+  if (!track.isConnected) root.replaceChildren(h('div', { class: 'rl-head' }, summary, upcoming), track);
 
   const { settings, today, deadlines, timer, tasks } = snap;
   const live = liveFocusMs(snap, now);
@@ -64,10 +50,9 @@ export function renderDayline(snap, now) {
   if (live) spans.push([timer.segment_started_at_ms, now, timer.task_id]);
 
   const midnight = new Date(now).setHours(0, 0, 0, 0);
-  const { start, end } = rulerRange({
-    midnight, startHour: settings.day_start_hour, endHour: settings.day_end_hour,
-    spans, now, phaseEnd: ghost?.to ?? null, zoomed,
-  });
+  const scale = rulerScale({ midnight, startHour: settings.day_start_hour, endHour: settings.day_end_hour, now });
+  const start = scale.segments[0].start;
+  const end = scale.segments.at(-1).end;
   const exams = deadlines.filter((d) => d.at_ms >= midnight && d.at_ms < midnight + 24 * HOUR);
   const count = spans.length;
   const total = today.focus_ms + live;
@@ -85,10 +70,14 @@ export function renderDayline(snap, now) {
   if (nextKey === key) return;
   key = nextKey;
 
-  const pos = (ms) => (ms - start) / (end - start);
+  const { pos } = scale;
   const focused = track.contains(document.activeElement) ? document.activeElement.dataset.key : null;
 
   const marks = [];
+  if (scale.focus) {
+    const left = pos(scale.focus.start);
+    marks.push(place(h('span', { class: 'rl-focus', 'aria-hidden': 'true' }), left, pos(scale.focus.end) - left));
+  }
   if (now > start) marks.push(place(h('span', { class: 'rl-past', 'aria-hidden': 'true' }), 0, pos(Math.min(now, end))));
   spans.forEach(([from, to, taskId], i) => {
     const a = pos(Math.max(from, start));
@@ -115,7 +104,7 @@ export function renderDayline(snap, now) {
   if (now >= start && now <= end) marks.push(place(h('span', { class: 'rl-now', 'aria-hidden': 'true' }), pos(now)));
 
   track.setAttribute('aria-label', `${timeText(start)} ile ${end - midnight === 24 * HOUR ? '24:00' : timeText(end)} arası. ${daySummary(total, count)}`);
-  track.replaceChildren(h('span', { class: 'rl-edge', 'aria-hidden': 'true' }), ...buildTicks(start, end, width), ...marks);
+  track.replaceChildren(h('span', { class: 'rl-edge', 'aria-hidden': 'true' }), ...buildTicks(scale, width), ...marks);
   if (focused) track.querySelector(`[data-key="${focused}"]`)?.focus();
 }
 
@@ -124,14 +113,5 @@ const redraw = () => {
   if (state.snap) renderDayline(state.snap, Date.now());
 };
 
-/** Switches the ruler between the whole day and the hours around today's work. */
-export function toggleRulerZoom() {
-  zoomed = !zoomed;
-  zoomButton.setAttribute('aria-pressed', String(zoomed));
-  zoomLabel.textContent = zoomed ? 'Tüm gün' : 'Yakınlaştır';
-  redraw();
-}
-
-zoomButton.addEventListener('click', toggleRulerZoom);
 // Tick density depends on the width, so a resized window draws the ruler again.
 if (root) new ResizeObserver(redraw).observe(root);

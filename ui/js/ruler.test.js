@@ -1,46 +1,77 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daySummary, nextUp, rulerRange, tickSteps } from './ruler.js';
+import { daySummary, layoutTicks, nextUp, rulerScale } from './ruler.js';
 
 const MIN = 60e3;
 const HOUR = 60 * MIN;
 const midnight = new Date(2026, 11, 21).getTime();
 const at = (h, m = 0) => midnight + h * HOUR + m * MIN;
-const hours = ({ start, end }) => [(start - midnight) / HOUR, (end - midnight) / HOUR];
-const day = { midnight, startHour: 0, endHour: 24, spans: [], phaseEnd: null };
+const scaleAt = (now, startHour = 0, endHour = 24) => rulerScale({ midnight, startHour, endHour, now });
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
+const texts = (layout, kind) => layout.labels.filter((l) => l.kind === kind).map((l) => l.text);
 
-test('the whole day follows the hours in the settings', () => {
-  assert.deepEqual(hours(rulerRange({ ...day, now: at(20, 45), zoomed: false })), [0, 24]);
-  assert.deepEqual(hours(rulerRange({ ...day, startHour: 7, endHour: 23, now: at(9), zoomed: false })), [7, 23]);
+test('the two hours either side of now take half the ruler', () => {
+  const scale = scaleAt(at(12));
+  assert.deepEqual([scale.focus.start, scale.focus.end], [at(10), at(14)]);
+  near(scale.pos(at(0)), 0);
+  near(scale.pos(at(5)), 0.125);
+  near(scale.pos(at(10)), 0.25);
+  near(scale.pos(at(12)), 0.5);
+  near(scale.pos(at(14)), 0.75);
+  near(scale.pos(at(24)), 1);
 });
 
-test('zoomed in, the ruler frames today’s work with an hour to spare on each side', () => {
-  const spans = [[at(19, 40), at(20, 5)], [at(20, 15), at(20, 40)]];
-  assert.deepEqual(hours(rulerRange({ ...day, spans, now: at(20, 45), zoomed: true })), [18, 22]);
+test('the rest of the day shares the other half by its length', () => {
+  const scale = scaleAt(at(20, 45));
+  near(scale.pos(at(18, 45)), 0.46875);
+  near(scale.pos(at(20, 45)), 0.71875);
+  near(scale.pos(at(22, 45)), 0.96875);
 });
 
-test('zoomed in, a phase that is running is kept in view to its end', () => {
-  const range = rulerRange({ ...day, spans: [[at(20), at(20, 30)]], now: at(20, 50), phaseEnd: at(22, 20), zoomed: true });
-  assert.deepEqual(hours(range), [19, 24]);
+test('near either end of the day the detailed stretch stays four hours long', () => {
+  const early = scaleAt(at(0, 30));
+  assert.deepEqual([early.focus.start, early.focus.end], [at(0), at(4)]);
+  near(early.pos(at(0, 30)), 0.0625);
+  const late = scaleAt(at(23, 30));
+  assert.deepEqual([late.focus.start, late.focus.end], [at(20), at(24)]);
+  near(late.pos(at(20)), 0.5);
 });
 
-test('zoomed in without any work, the ruler shows the hours around now and never fewer than four', () => {
-  assert.deepEqual(hours(rulerRange({ ...day, now: at(10, 20), zoomed: true })), [9, 13]);
+test('a day too short to need a lens is drawn evenly, all of it in detail', () => {
+  const scale = scaleAt(at(9), 7, 13);
+  assert.equal(scale.focus, null);
+  near(scale.pos(at(10)), 0.5);
+  assert.deepEqual(scale.segments.map((s) => s.detail), [true]);
 });
 
-test('zoomed in, the range stays inside the day and grows the other way instead', () => {
-  assert.deepEqual(hours(rulerRange({ ...day, now: at(23, 30), zoomed: true })), [20, 24]);
-  assert.deepEqual(hours(rulerRange({ ...day, now: at(0, 10), zoomed: true })), [0, 4]);
+test('on a wide ruler the detailed hours get full labels, half hours and ten-minute ticks', () => {
+  const layout = layoutTicks(scaleAt(at(12)), 2000);
+  assert.deepEqual(texts(layout, 'focus'), ['10:00', '11:00', '12:00', '13:00', '14:00']);
+  assert.deepEqual(texts(layout, 'half'), ['10:30', '11:30', '12:30', '13:30']);
+  assert.deepEqual(texts(layout, 'context'), ['00', '02', '04', '06', '08', '16', '18', '20', '22', '24']);
+  const inFocus = layout.ticks.filter((t) => t.at >= at(10) && t.at <= at(14));
+  assert.equal(inFocus.length, 25);
+  assert.equal(layout.ticks.filter((t) => t.at < at(10)).length, 10);
 });
 
-test('labels and minor ticks get denser as an hour gets wider', () => {
-  assert.deepEqual(tickSteps(15), { labelEvery: 6, minor: 60 });
-  assert.deepEqual(tickSteps(25), { labelEvery: 3, minor: 60 });
-  assert.deepEqual(tickSteps(50), { labelEvery: 2, minor: 30 });
-  assert.deepEqual(tickSteps(83), { labelEvery: 1, minor: 30 });
-  assert.deepEqual(tickSteps(120), { labelEvery: 1, minor: 15 });
-  assert.deepEqual(tickSteps(200), { labelEvery: 1, minor: 10 });
-  assert.deepEqual(tickSteps(500), { labelEvery: 1, minor: 5 });
+test('on a narrow ruler the labels thin out and lose their minutes', () => {
+  const layout = layoutTicks(scaleAt(at(12)), 600);
+  assert.deepEqual(texts(layout, 'focus'), ['10', '11', '12', '13', '14']);
+  assert.deepEqual(texts(layout, 'half'), []);
+  assert.deepEqual(texts(layout, 'context'), ['00', '06', '18', '24']);
+});
+
+test('a small label that would run into a large one is left out', () => {
+  const layout = layoutTicks(scaleAt(at(14, 55)), 1000);
+  assert.deepEqual(texts(layout, 'focus'), ['13:00', '14:00', '15:00', '16:00']);
+  assert.deepEqual(texts(layout, 'context'), ['00', '03', '06', '09', '18', '21', '24']);
+});
+
+test('label widths follow the root font size', () => {
+  const layout = layoutTicks(scaleAt(at(12)), 2000, 32);
+  assert.deepEqual(texts(layout, 'half'), []);
+  assert.deepEqual(texts(layout, 'focus'), ['10:00', '11:00', '12:00', '13:00', '14:00']);
+  assert.deepEqual(texts(layout, 'context'), ['00', '03', '06', '18', '21', '24']);
 });
 
 test('the summary counts today’s focus and sessions', () => {
