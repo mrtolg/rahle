@@ -46,5 +46,10 @@ jobs:
           node-version: 22
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build -p rahle
+      - name: Show the WebView2 runtime version
+        shell: pwsh
+        run: |
+          $key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\SOFTWARE\$key" -ErrorAction SilentlyContinue | Select-Object PSPath, pv | Format-List
       # Starts the real window on scratch data and clicks through it.
       - run: node --test "tests/e2e/*.test.mjs"

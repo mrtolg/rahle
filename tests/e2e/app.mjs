@@ -1,7 +1,7 @@
 // Starts the debug build against a scratch data folder and drives its window
 // over the WebView2 debugging port. Windows only: WKWebView has no such port.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -64,8 +64,16 @@ export async function launch({ exe, dataDir, profileDir, port }) {
   }
   if (!socket) {
     const state = child.exitCode === null ? 'still running' : `exited with code ${child.exitCode}`;
+    // Whether WebView2 started at all shows in its profile folder and its processes.
+    const profile = `profile folder holds [${readdirSync(profileDir).join(', ')}]`;
+    let webviews = '';
+    try {
+      webviews = execFileSync('tasklist', ['/FI', 'IMAGENAME eq msedgewebview2.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).trim();
+    } catch {
+      // tasklist is only there to help read a failure.
+    }
     stop();
-    throw new Error(`the app window never appeared (app ${state}; ${seen})\n${stderr.slice(-2000)}`);
+    throw new Error(`the app window never appeared (app ${state}; ${seen}; ${profile})\n${webviews}\n${stderr.slice(-2000)}`);
   }
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
