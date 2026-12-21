@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours, monthCells,
+  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours, monthCells, shiftMonth,
 } from './format.js';
 
 const H = 3600e3;
@@ -101,4 +101,16 @@ test('monthCells pads the first week so that it starts on Monday', () => {
 
 test('monthCells counts the leap day', () => {
   assert.equal(monthCells(2028, 1).filter(Boolean).length, 29);
+});
+
+test('shiftMonth keeps the day when the target month has it', () => {
+  const moved = shiftMonth(new Date(2026, 11, 21), 1);
+  assert.deepEqual([moved.getFullYear(), moved.getMonth(), moved.getDate()], [2027, 0, 21]);
+});
+
+test('shiftMonth stops at the last day of a shorter month', () => {
+  const february = shiftMonth(new Date(2027, 0, 31), 1);
+  assert.deepEqual([february.getMonth(), february.getDate()], [1, 28]);
+  const november = shiftMonth(new Date(2026, 11, 31), -1);
+  assert.deepEqual([november.getMonth(), november.getDate()], [10, 30]);
 });

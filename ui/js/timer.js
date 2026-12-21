@@ -1,7 +1,8 @@
 import { api } from './api.js';
 import { $, h, setText } from './dom.js';
-import { clockParts, elapsedText, remainingText } from './format.js';
+import { clockParts } from './format.js';
 import { state } from './state.js';
+import { createTimerReader, heroShowsTimer, isFlow, liveFocusMs } from './timing.js';
 
 const WORDS = { focus: 'odak', short_break: 'mola', long_break: 'uzun mola' };
 const STATUS_WORDS = { running: 'başladı', paused: 'duraklatıldı', idle: 'hazır' };
@@ -14,41 +15,11 @@ const el = {
 };
 const root = document.documentElement;
 
-let phaseKey = '';
-let phaseTotal = 1;
 let announced = '';
 let cycleKey = '';
 
-export const isFlow = ({ timer, settings }) =>
-  timer.phase === 'focus' && (timer.status === 'idle' ? settings.timer_mode === 'flow' : timer.mode === 'flow');
-
-export function liveFocusMs({ timer }, now) {
-  const running = timer.phase === 'focus' && timer.status === 'running' && timer.segment_started_at_ms;
-  return running ? Math.max(0, now - timer.segment_started_at_ms) : 0;
-}
-
-/** True when the large readout should show the timer rather than the time of day. */
-export const heroShowsTimer = ({ timer, settings }) => settings.hero_timer && timer.status !== 'idle';
-
-const configuredMs = ({ timer, settings }) =>
-  60000 * (timer.phase === 'focus' ? settings.focus_min : timer.phase === 'short_break' ? settings.short_break_min : settings.long_break_min);
-
-/** The timer as the UI shows it: elapsed time in flow mode, time left otherwise. */
-export function readTimer(snap, now) {
-  const { timer: t } = snap;
-  if (isFlow(snap)) {
-    const ms = t.elapsed_ms + (t.status === 'running' ? now - t.segment_started_at_ms : 0);
-    return { flow: true, ms, text: elapsedText(ms), progress: Math.min(1, ms / configuredMs(snap)) };
-  }
-  const ms = t.status === 'running' ? t.ends_at_ms - now : t.remaining_ms ?? configuredMs(snap);
-  const key = `${t.phase}|${t.cycle}|${t.mode}`;
-  if (key !== phaseKey) {
-    phaseKey = key;
-    phaseTotal = t.status === 'idle' ? ms : Math.max(configuredMs(snap), ms);
-  }
-  const progress = t.status === 'idle' ? 0 : Math.min(1, Math.max(0, 1 - ms / phaseTotal));
-  return { flow: false, ms, text: remainingText(ms), progress };
-}
+export { heroShowsTimer, isFlow, liveFocusMs };
+export const readTimer = createTimerReader();
 
 function mainLabel({ phase, status }) {
   if (status === 'running') return 'Duraklat';

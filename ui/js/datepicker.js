@@ -1,5 +1,5 @@
 import { h, icon } from './dom.js';
-import { WEEK_INITIALS, monthCells, pad2 } from './format.js';
+import { WEEK_INITIALS, monthCells, pad2, shiftMonth } from './format.js';
 
 const DEFAULT_HOUR = 9;
 const MINUTE_STEP = 5;
@@ -109,8 +109,8 @@ export function createDatePicker(button, popover) {
     if (!day) return;
     const from = new Date(view.getFullYear(), view.getMonth(), Number(day.dataset.day));
     if (e.key in KEY_STEPS) moveCursor(addDays(from, KEY_STEPS[e.key]));
-    else if (e.key === 'PageUp') moveCursor(new Date(from.getFullYear(), from.getMonth() - 1, from.getDate()));
-    else if (e.key === 'PageDown') moveCursor(new Date(from.getFullYear(), from.getMonth() + 1, from.getDate()));
+    else if (e.key === 'PageUp') moveCursor(shiftMonth(from, -1));
+    else if (e.key === 'PageDown') moveCursor(shiftMonth(from, 1));
     else return;
     e.preventDefault();
   });

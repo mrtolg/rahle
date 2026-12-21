@@ -8,6 +8,14 @@ const HOUR = 3600e3;
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 
+/** The same day `months` later or earlier, or that month's last day when it is shorter. */
+export function shiftMonth(date, months) {
+  const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(date.getDate(), lastDay));
+  return target;
+}
+
 /** Day numbers of a month in weeks that start on Monday; null pads the first week. */
 export function monthCells(year, month) {
   const lead = (new Date(year, month, 1).getDay() + 6) % 7;
