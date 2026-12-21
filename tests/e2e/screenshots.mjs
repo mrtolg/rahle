@@ -11,7 +11,7 @@ async function shoot(file, { settings, fresh = false, start = false }) {
   const dataDir = scratchDir('data');
   const profileDir = scratchDir('profile');
   if (!fresh) writeSampleData(dataDir, { settings });
-  const app = await launch({ exe, dataDir, profileDir, port: 9346 });
+  const app = await launch({ exe, dataDir, profileDir });
   try {
     await app.until(
       fresh ? `return !document.querySelector('#setup').hidden;` : `return Boolean(document.querySelector('#dayline .rl-bar'));`,

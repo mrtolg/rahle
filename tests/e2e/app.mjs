@@ -1,7 +1,7 @@
 // Starts the debug build against a scratch data folder and drives its window
 // over the WebView2 debugging port. Windows only: WKWebView has no such port.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -28,14 +28,18 @@ export function removeDir(dir) {
 }
 
 /** Launches the app. `dataDir` holds its state; `profileDir` keeps its WebView2 apart from an installed copy. */
-export async function launch({ exe, dataDir, profileDir, port }) {
+export async function launch({ exe, dataDir, profileDir }) {
+  // Chromium writes the port it chose on the first line of this file; an old one would mislead.
+  const portFile = join(profileDir, 'EBWebView', 'DevToolsActivePort');
+  rmSync(portFile, { force: true });
   const child = spawn(exe, [], {
     stdio: ['ignore', 'ignore', 'pipe'],
     env: {
       ...process.env,
       RAHLE_DATA_DIR: dataDir,
       WEBVIEW2_USER_DATA_FOLDER: profileDir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      // Port 0 lets Chromium pick a free one; a fixed port can be reserved on the machine.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0',
     },
   });
 
@@ -50,16 +54,18 @@ export async function launch({ exe, dataDir, profileDir, port }) {
 
   // A cold WebView2 on a CI machine can take most of a minute to open its port.
   let socket;
-  let seen = 'nothing answered on the debugging port';
+  let seen = 'WebView2 never wrote its debugging port';
   for (let attempt = 0; attempt < 300 && !socket && child.exitCode === null; attempt++) {
     await sleep(200);
     try {
+      const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+      seen = `nothing answered on port ${port}`;
       const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       const page = targets.find((t) => t.type === 'page');
       seen = `debugging targets: ${JSON.stringify(targets.map((t) => t.type))}`;
       if (page) socket = new WebSocket(page.webSocketDebuggerUrl);
     } catch {
-      // The port isn't open yet.
+      // The port file isn't written or the port isn't open yet.
     }
   }
   if (!socket) {
