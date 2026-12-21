@@ -94,6 +94,9 @@ jobs:
           pattern: rahle-*
           path: dist
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --title "Rahle ${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
+      # The artifacts keep their bundle folders, so the installers are picked out by name.
+      - run: |
+          find dist -type f \( -name '*.dmg' -o -name '*.exe' \) -print0 |
+            xargs -0 gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "Rahle ${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
