@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<title>Rahle: ders çalışırken yan monitörde duran saat</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #000; --fg: #ececea; --muted: #a3a29d; --line: #2a2b2d; --field: #17181a;
+    --accent: #e0a458; --on-accent: #17120a;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f4f6; --fg: #1d1d1f; --muted: #5f5f64; --line: #d9d9de; --field: #e9e9ed; --accent: #964800; --on-accent: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 1.0625rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 46rem; margin: 0 auto; padding: clamp(2.5rem, 8vh, 5rem) 1.5rem 4rem; }
+  header { display: flex; align-items: center; gap: 1rem; }
+  header img { width: 3.5rem; height: 3.5rem; }
+  h1 { margin: 0; font-size: 2.5rem; line-height: 1.1; letter-spacing: -0.02em; }
+  .lead { margin: 1.25rem 0 0; font-size: 1.25rem; line-height: 1.45; max-width: 34rem; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2rem 0 0.6rem; }
+  .button {
+    display: inline-flex; flex-direction: column; padding: 0.7rem 1.3rem; border-radius: 12px;
+    background: var(--field); color: var(--fg); text-decoration: none; font-weight: 600;
+  }
+  .button small { font-weight: 400; font-size: 0.875rem; color: var(--muted); }
+  .button.primary { background: var(--accent); color: var(--on-accent); }
+  .button.primary small { color: inherit; opacity: 0.8; }
+  .button:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+  .note { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+  figure { margin: 2.75rem 0 0; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
+  h2 { margin: 3rem 0 0.5rem; font-size: 1.375rem; letter-spacing: -0.01em; }
+  ol, ul { margin: 0.5rem 0 0; padding-left: 1.3rem; }
+  li { margin: 0.35rem 0; }
+  code {
+    font: 0.875rem/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace;
+    background: var(--field); padding: 0.15rem 0.4rem; border-radius: 6px;
+  }
+  pre { margin: 0.75rem 0 0; overflow-x: auto; }
+  pre code { display: block; padding: 0.75rem 1rem; border-radius: 10px; }
+  footer { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="">
+    <h1>Rahle</h1>
+  </header>
+  <p class="lead">Ders çalışırken yan monitörde açık duran bir saat. Odak zamanlayıcısı, günün görevleri, sınav geri sayımı ve günü gösteren bir cetvel aynı ekranda.</p>
+
+  <div class="downloads">
+    <a class="button primary" href="Rahle-0.1.0-mac.dmg" download>Mac için indir <small>.dmg, 3,6 MB, Apple Silicon ve Intel</small></a>
+    <a class="button" href="Rahle-0.1.0-windows-setup.exe" download>Windows için indir <small>.exe, 1,4 MB, Windows 10 ve 11</small></a>
+  </div>
+  <p class="note">Sürüm 0.1.0. Mac’te macOS 14.5 ya da daha yenisi gerekir.</p>
+
+  <figure>
+    <picture>
+      <source srcset="pano-acik.png" media="(prefers-color-scheme: light)">
+      <img src="pano.png" width="1600" height="1000" alt="Rahle panosu: büyük saat, altında odak zamanlayıcısı, görevler, sınavlar ve gün cetveli">
+    </picture>
+  </figure>
+
+  <h2>Mac’te ilk açılış</h2>
+  <p>Uygulama Apple’a onaylatılmadı, bu yüzden macOS ilk seferde açmak istemez. Bir kez izin vermen yeterli.</p>
+  <ol>
+    <li>İndirdiğin <code>.dmg</code> dosyasını aç ve Rahle’yi Uygulamalar klasörüne sürükle.</li>
+    <li>Rahle’yi aç. macOS bir uyarı gösterir; uyarıyı kapat.</li>
+    <li>Sistem Ayarları’nda Gizlilik ve Güvenlik’e gir, sayfanın altındaki Rahle satırında “Yine de Aç”a bas.</li>
+  </ol>
+  <p>Uyarı “hasarlı” diyorsa ya da “Yine de Aç” görünmüyorsa Terminal’de şu komutu çalıştır, sonra Rahle’yi yeniden aç:</p>
+  <pre><code>xattr -dr com.apple.quarantine /Applications/Rahle.app</code></pre>
+
+  <h2>Bilmen gerekenler</h2>
+  <ul>
+    <li>Mac sürümü derlenip bir test makinesinde açıldı ama henüz gerçek bir Mac’te kullanılmadı. Mini pencere, tam ekran, ses ya da bildirimde bir tuhaflık görürsen haber ver.</li>
+    <li>Her şey bilgisayarında kalır. Hesap yok, uygulama internete bağlanmaz.</li>
+    <li>Kısayollar: Boşluk başlatır ve duraklatır, <code>T</code> görev, <code>D</code> sınav ekler, <code>M</code> mini pencereye geçer, <code>,</code> ayarları açar.</li>
+  </ul>
+
+  <footer>Rahle, üzerinde kitap okunan alçak sehpanın adı.</footer>
+</main>
+</body>
+</html>
