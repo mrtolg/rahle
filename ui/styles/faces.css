@@ -1,0 +1,101 @@
+/* The large readout, sized to the room the hero has left. --n is its width in digit widths,
+   --adv the advance of one digit in em, --lh its height in em. */
+.face {
+  --adv: 0.6;
+  --lh: 1;
+  --cap: 36vh;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 1em / 1 var(--font-display);
+  font-size: clamp(
+    3rem,
+    min(calc(92cqw / (var(--n, 5) * var(--adv))), calc((100cqh - var(--below)) / var(--lh)), var(--cap)),
+    30rem
+  );
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  user-select: none;
+}
+.face .sep { color: var(--muted); transform: translateY(-0.06em); }
+
+.face-plain .d { display: inline-block; }
+.face-plain .d.tick, .face-words.tick .wl { animation: settle 380ms var(--ease-out); }
+@keyframes settle {
+  from { opacity: 0; transform: translateY(0.05em); filter: blur(0.03em); }
+}
+
+.face-roll { --lh: 1.1; }
+.face-roll .rc {
+  display: inline-block;
+  height: 1.1em;
+  overflow: hidden;
+  line-height: 1.1;
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+.face-roll .rc-strip {
+  display: block;
+  transform: translateY(calc(var(--d, 0) * -1.1em));
+  transition: transform 560ms var(--ease-out);
+}
+.face-roll .rc-strip > span { display: block; height: 1.1em; }
+
+.face-flip {
+  --adv: 0.84;
+  --lh: 1.24;
+  --cap: 30vh;
+  gap: 0.07em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.face-flip .sep { margin-inline: -0.02em; }
+.fc {
+  --h: 1.24em;
+  position: relative;
+  width: 0.76em;
+  height: var(--h);
+  perspective: 5em;
+}
+.fc > span {
+  position: absolute;
+  inset-inline: 0;
+  height: 50%;
+  overflow: hidden;
+  background: var(--raised);
+  text-align: center;
+  backface-visibility: hidden;
+}
+.fc > span::before { content: attr(data-d); display: block; line-height: var(--h); }
+.fc-top, .fc-flap-top { top: 0; border-radius: 0.09em 0.09em 0 0; border-bottom: 1px solid var(--bg); }
+.fc-bot, .fc-flap-bot { bottom: 0; border-radius: 0 0 0.09em 0.09em; border-top: 1px solid var(--bg); }
+.fc-bot::before, .fc-flap-bot::before { margin-top: calc(var(--h) / -2 - 1px); }
+.fc-flap { visibility: hidden; }
+.fc-flap-top { transform-origin: bottom; }
+.fc-flap-bot { transform-origin: top; }
+.fc.flipping .fc-flap { visibility: visible; }
+.fc.flipping .fc-flap-top { animation: flap-fall 240ms cubic-bezier(0.5, 0, 1, 1) forwards; }
+.fc.flipping .fc-flap-bot { animation: flap-land 300ms cubic-bezier(0.1, 0.7, 0.3, 1.15) 230ms backwards; }
+@keyframes flap-fall {
+  to { transform: rotateX(-90deg); filter: brightness(0.55); }
+}
+@keyframes flap-land {
+  from { transform: rotateX(90deg); filter: brightness(0.55); }
+}
+
+.face-words {
+  --adv: 0.5;
+  --lh: 3.4;
+  --cap: 11.5vh;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.04em;
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+.face-words .wl:last-child:not(:first-child) { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .face-roll .rc-strip { transition: none; }
+}
