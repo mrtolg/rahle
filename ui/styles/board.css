@@ -262,6 +262,11 @@ li:hover .remove, li:focus-within .remove { opacity: 1; }
 .sheet fieldset { border: 0; margin: 0 0 1.75rem; padding: 0; }
 .sheet legend { padding: 0; margin-bottom: 0.3rem; font-size: var(--small); color: var(--muted); }
 .sheet-note { color: var(--muted); font-size: var(--small); }
+.keys { margin-bottom: 1.75rem; }
+.keys h3 { margin: 0 0 0.3rem; font-size: var(--small); font-weight: 400; color: var(--muted); }
+.keys dl { margin: 0; }
+.keys dl div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.2rem; border-top: 1px solid var(--line); }
+.keys dd { margin: 0; color: var(--muted); white-space: nowrap; }
 
 .field { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.6rem; border-top: 1px solid var(--line); }
 .field label { flex: 1; }
