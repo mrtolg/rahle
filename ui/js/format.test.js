@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours,
+  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours,
 } from './format.js';
 
 const H = 3600e3;
@@ -68,4 +68,22 @@ test('parseHours', () => {
   assert.equal(parseHours(' '), null);
   assert.ok(Number.isNaN(parseHours('abc')));
   assert.ok(Number.isNaN(parseHours('-2')));
+});
+
+test('timeText pads local hours and minutes', () => {
+  assert.equal(timeText(new Date(2026, 0, 5, 9, 4).getTime()), '09:04');
+});
+
+test('compactDuration is short and uses a decimal comma', () => {
+  assert.equal(compactDuration(45 * 60e3), '45 dk');
+  assert.equal(compactDuration(100 * 60e3), '1,7 sa');
+  assert.equal(compactDuration(2 * H), '2 sa');
+});
+
+test('scaleHours picks the next round step', () => {
+  assert.equal(scaleHours(0), 1);
+  assert.equal(scaleHours(1.2 * H), 2);
+  assert.equal(scaleHours(4 * H), 4);
+  assert.equal(scaleHours(4.1 * H), 6);
+  assert.equal(scaleHours(30 * H), 30);
 });

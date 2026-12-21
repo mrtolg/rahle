@@ -69,3 +69,25 @@ export function parseHours(text) {
   const n = Number(clean);
   return Number.isFinite(n) && n > 0 && n <= 1000 ? n : NaN;
 }
+
+/** Local "14:05" for an epoch-ms value. */
+export function timeText(ms) {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Short label for chart values: "45 dk", "1,7 sa", "2 sa". */
+export function compactDuration(ms) {
+  const minutes = Math.round(Math.max(0, ms) / 60000);
+  if (minutes < 60) return `${minutes} dk`;
+  const hours = Math.round(minutes / 6) / 10;
+  return `${String(hours).replace('.', ',')} sa`;
+}
+
+const SCALE_STEPS_H = [1, 2, 4, 6, 8, 12, 16, 24];
+
+/** Smallest round hour step (1, 2, 4, 6, 8 ...) that holds `maxMs`. */
+export function scaleHours(maxMs) {
+  const hours = maxMs / HOUR;
+  return SCALE_STEPS_H.find((s) => s >= hours) ?? Math.ceil(hours);
+}

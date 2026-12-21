@@ -1,0 +1,149 @@
+/* Data graphics: ruler, week chart, subject bars, pace meters, tooltip.
+   One series (focus time) in --focus; "today" is full strength, the rest a muted tone of the same hue. */
+
+:root {
+  --focus-soft: color-mix(in oklab, var(--focus) 45%, var(--viz-surface, var(--bg)));
+  --viz-num: var(--font-num);
+  --viz-ease: 300ms var(--ease-out);
+}
+
+.week-chart, .subject-bars, #dayline, .pace, .tip { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* ---------- Tooltip ---------- */
+.tip {
+  position: fixed; z-index: 50; left: 0; top: 0; max-width: min(22rem, 90vw);
+  padding: 0.3rem 0.55rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--raised); color: var(--fg); font-size: 0.9375rem; line-height: 1.3;
+  white-space: nowrap; pointer-events: none;
+}
+.tip[hidden] { display: none; }
+
+/* ---------- Week chart ---------- */
+.week-chart {
+  --ini: 1.4rem; --head: 1.25rem;
+  position: relative; display: grid; grid-template-columns: repeat(7, 1fr);
+  height: 5.5rem; min-width: 0;
+}
+.wk-base { position: absolute; left: 0; right: 0; bottom: var(--ini); height: 1px; background: var(--line); }
+.wk-ref {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--ini) + (100% - var(--ini) - var(--head)));
+  border-top: 1px solid var(--line); pointer-events: none;
+}
+.wk-ref-label {
+  position: absolute; right: 0; bottom: 1px;
+  font-size: 0.9375rem; line-height: 1; color: var(--muted);
+}
+.wk-ref.crowded .wk-ref-label { display: none; }
+
+.wk-col {
+  position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 6px;
+  cursor: default; outline: none;
+}
+.wk-col:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.wk-area { position: relative; flex: 1; min-height: 0; }
+.wk-bar {
+  position: absolute; left: 50%; bottom: 0; width: min(1rem, 55%); transform: translateX(-50%);
+  height: max(3px, calc((100% - var(--head)) * var(--f, 0)));
+  border-radius: 4px 4px 0 0; background: var(--focus-soft);
+  transition: height var(--viz-ease), background-color 150ms;
+}
+.wk-bar.empty { height: 2px; border-radius: 0; background: var(--line); }
+.wk-col.today .wk-bar:not(.empty) { background: var(--focus); }
+.wk-col:hover .wk-bar:not(.empty), .wk-col:focus-visible .wk-bar:not(.empty) { background: var(--focus); }
+
+.wk-value {
+  position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  bottom: calc(max(3px, (100% - var(--head)) * var(--f, 0)) + 3px);
+  font-size: 0.9375rem; line-height: 1; color: var(--muted);
+  transition: bottom var(--viz-ease);
+}
+.wk-col.today .wk-value { color: var(--fg); font-weight: 600; }
+.wk-value[hidden] { display: none; }
+.wk-ini { height: var(--ini); display: grid; place-items: end center; padding-bottom: 0.1rem; font-size: 0.9375rem; line-height: 1; color: var(--muted); }
+.wk-col.today .wk-ini { color: var(--fg); font-weight: 600; }
+
+/* ---------- Subject bars ---------- */
+.subject-bars { display: grid; gap: 0.35rem; min-width: 0; }
+.subject-bars:empty { display: none; }
+.sb-row {
+  display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(2rem, 1fr) auto; align-items: center; gap: 0.7rem;
+  min-height: 1.4rem; border-radius: 6px; outline: none;
+}
+.sb-row:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.sb-name { font-family: var(--font-book); color: var(--fg); font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-track { position: relative; height: 0.4rem; }
+.sb-fill {
+  display: block; height: 100%; width: max(3px, calc(100% * var(--w, 0)));
+  border-radius: 0 4px 4px 0; background: var(--focus);
+  transition: width var(--viz-ease);
+}
+.sb-val { color: var(--muted); font-size: 0.9375rem; white-space: nowrap; text-align: right; }
+
+/* ---------- Pace meter ---------- */
+li > .pace { display: flex; align-items: center; gap: 0.7rem; }
+.pace-track { position: relative; flex: 0 0 5.5rem; height: 0.4rem; border-radius: 4px; background: var(--line); overflow: hidden; }
+.pace-fill {
+  display: block; height: 100%; width: calc(100% * var(--w, 0));
+  border-radius: 4px 0 0 4px; background: var(--focus); transition: width var(--viz-ease);
+}
+.pace-text { color: var(--muted); }
+
+.when.soon { color: var(--urgent); display: inline-flex; align-items: center; gap: 0.3rem; }
+.when .clock {
+  width: 0.95em; height: 0.95em; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- Ruler ---------- */
+#dayline { min-width: 0; }
+.rl {
+  --pad: 1.1rem;
+  position: relative; height: 4rem; margin-inline: var(--pad); width: calc(100% - 2 * var(--pad));
+}
+.rl-edge { position: absolute; left: 0; right: 0; top: 2.1rem; height: 1px; background: var(--line); }
+.rl-tick { position: absolute; top: 2.1rem; width: 1px; height: 0.4rem; margin-left: -0.5px; background: var(--track); }
+.rl-tick.major { height: 0.75rem; background: var(--muted); }
+.rl-hour {
+  position: absolute; top: 2.95rem; transform: translateX(-50%);
+  font-size: 0.9375rem; line-height: 1; color: var(--muted);
+}
+
+.rl-bar, .rl-ghost {
+  position: absolute; top: 1.15rem; height: 0.9rem; min-width: 5px; box-sizing: border-box;
+}
+.rl-bar {
+  border-inline: 1px solid transparent; background: var(--focus); background-clip: padding-box;
+  border-radius: 4px; outline: none;
+}
+.rl-bar:hover, .rl-bar:focus-visible { background: color-mix(in oklab, var(--focus) 85%, var(--fg)); background-clip: padding-box; }
+.rl-bar:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+/* Hit area wider than the painted bar. */
+.rl-bar::after { content: ""; position: absolute; inset: -0.4rem -3px 0; }
+
+.rl-ghost { border: 1.5px solid var(--focus); border-radius: 4px; }
+.rl-ghost.break { border-color: var(--break); }
+
+.rl-now {
+  position: absolute; top: 0.85rem; width: 2px; height: 2.4rem; margin-left: -1px; background: var(--fg);
+  pointer-events: none;
+}
+.rl-now::before {
+  content: ""; position: absolute; left: 50%; top: -0.2rem; width: 0.55rem; height: 0.55rem;
+  margin-left: -0.275rem; border-radius: 50%; background: var(--fg);
+}
+
+.rl-flag {
+  position: absolute; top: 0; width: 1.1rem; height: 1.1rem; margin-left: -0.55rem; outline: none;
+}
+.rl-flag::before {
+  content: ""; position: absolute; left: 0.5rem; top: 0.1rem; width: 1px; height: 0.95rem; background: var(--fg);
+}
+.rl-flag::after {
+  content: ""; position: absolute; left: 0.55rem; top: 0.1rem; width: 0.5rem; height: 0.4rem; background: var(--fg);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.rl-flag:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-bar, .wk-value, .sb-fill, .pace-fill { transition: none; }
+}
