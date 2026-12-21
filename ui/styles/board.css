@@ -84,7 +84,7 @@ kbd {
 }
 button.text kbd, .add-row kbd { margin-left: 0.4em; }
 
-select, input[type="text"], input[type="number"], input[type="datetime-local"] {
+select, input[type="text"], input[type="number"], .date-button {
   min-height: 28px;
   padding: 0.25rem 0.55rem;
   border: 0;
@@ -279,6 +279,46 @@ html[data-lists="off"] .face-words { --cap: 15vh; }
 html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 .icon[aria-pressed="true"] { color: var(--fg); }
 
+.date-button { anchor-name: --date-button; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.date-button.empty { color: var(--muted); }
+
+.cal {
+  position-anchor: --date-button;
+  position-area: top span-right;
+  position-try-fallbacks: flip-block, flip-inline;
+  inset: auto;
+  width: 19rem;
+  margin: 0.4rem 0;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--raised) 94%, var(--fg));
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 36px rgb(0 0 0 / 0.3);
+  opacity: 0;
+  transform: translateY(0.3rem);
+  transition: opacity 140ms, transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
+}
+.cal:popover-open { opacity: 1; transform: none; }
+@starting-style {
+  .cal:popover-open { opacity: 0; transform: translateY(0.3rem); }
+}
+.cal-head { display: flex; align-items: center; gap: 0.15rem; padding-left: 0.5rem; }
+.cal-title { flex: 1; font-weight: 600; }
+.cal-head .icon svg { width: 16px; height: 16px; }
+.cal button:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; }
+.cal-week { margin-top: 0.5rem; color: var(--muted); font-size: var(--small); }
+.cal-grid { gap: 0.1rem 0; margin-top: 0.2rem; }
+.cal-day { width: 2.2rem; height: 2.2rem; min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; transition: background-color 120ms; }
+.cal-day:hover { background: var(--field); }
+.cal-day.today { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--track); }
+.cal-day[aria-pressed="true"] { background: var(--fg); color: var(--bg); font-weight: 600; box-shadow: none; }
+.cal-time { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.6rem; padding: 0.6rem 0 0 0.5rem; border-top: 1px solid var(--line); }
+.cal-time span:first-child { flex: 1; color: var(--muted); }
+.cal-time .text { color: var(--fg); font-weight: 600; margin-left: 0.3rem; }
+.cal-note { margin: 0.5rem 0.5rem 0; color: var(--urgent); font-size: var(--small); }
+
 .ruler { margin-top: clamp(0.75rem, 2.5vh, 1.75rem); }
 
 /* Things that appear over the board */
@@ -376,7 +416,7 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
   .scene svg { animation: breathe 9s ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) {
-  ::picker(select), select::picker-icon { transition: none; }
+  ::picker(select), select::picker-icon, .cal { transition: none; }
   .sheet, .scrim, .toast, .key, .field input[type="checkbox"]::before, html.lists-moving .face { transition: none; }
   .hero.landed .readout { animation: none; }
 }

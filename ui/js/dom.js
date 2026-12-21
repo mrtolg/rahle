@@ -16,6 +16,8 @@ export function h(tag, props = {}, ...kids) {
 const ICONS = {
   check: '<circle cx="8" cy="8" r="6"/><path class="tick" d="M5.2 8.2l2 2 3.6-4"/>',
   close: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  prev: '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
+  next: '<path d="M6 3.5L10.5 8 6 12.5"/>',
 };
 
 export function icon(name) {

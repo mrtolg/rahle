@@ -133,6 +133,8 @@ const SHORTCUTS = {
 function onKey(e) {
   if (e.ctrlKey || e.altKey || e.metaKey || !state.snap) return;
   if (e.key === 'Escape') {
+    // An open menu or calendar closes by itself; leave what is under it alone.
+    if (document.querySelector(':popover-open, select:open')) return;
     if (closeTopmost()) e.preventDefault();
     return;
   }

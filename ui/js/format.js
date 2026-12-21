@@ -8,6 +8,13 @@ const HOUR = 3600e3;
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 
+/** Day numbers of a month in weeks that start on Monday; null pads the first week. */
+export function monthCells(year, month) {
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  return [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+}
+
 function hms(totalSeconds) {
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours,
+  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours, monthCells,
 } from './format.js';
 
 const H = 3600e3;
@@ -86,4 +86,19 @@ test('scaleHours picks the next round step', () => {
   assert.equal(scaleHours(4 * H), 4);
   assert.equal(scaleHours(4.1 * H), 6);
   assert.equal(scaleHours(30 * H), 30);
+});
+
+test('monthCells pads the first week so that it starts on Monday', () => {
+  // 1 December 2026 is a Tuesday.
+  const december = monthCells(2026, 11);
+  assert.deepEqual(december.slice(0, 3), [null, 1, 2]);
+  assert.equal(december.length, 32);
+  // 1 February 2027 is a Monday, so nothing is padded.
+  const february = monthCells(2027, 1);
+  assert.equal(february[0], 1);
+  assert.equal(february.length, 28);
+});
+
+test('monthCells counts the leap day', () => {
+  assert.equal(monthCells(2028, 1).filter(Boolean).length, 29);
 });

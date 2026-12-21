@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { createDatePicker } from './datepicker.js';
 import { $, h, icon, keepFocus, toggleForm } from './dom.js';
 import { countdownText, durationText, parseHours } from './format.js';
 import { state } from './state.js';
@@ -8,7 +9,7 @@ const MAX_VISIBLE = 3;
 const list = $('#dl-list');
 const form = $('#dl-form');
 const title = $('#dl-title');
-const at = $('#dl-at');
+const at = createDatePicker($('#dl-at'), $('#dl-cal'));
 const hours = $('#dl-hours');
 const addButton = $('#btn-dl-add');
 
@@ -73,6 +74,7 @@ export const closeDeadlineForm = () => {
   toggleForm(form, false);
   addButton.hidden = false;
   form.reset();
+  at.reset();
   hours.setCustomValidity('');
   return true;
 };
@@ -96,9 +98,12 @@ export function initDeadlines() {
       hours.reportValidity();
       return;
     }
-    const atMs = new Date(at.value).getTime();
-    if (!title.value.trim() || Number.isNaN(atMs)) return;
-    api.deadlineAdd(title.value.trim(), atMs, target);
+    if (!title.value.trim()) return;
+    if (at.value === null) {
+      at.open();
+      return;
+    }
+    api.deadlineAdd(title.value.trim(), at.value, target);
     closeDeadlineForm();
   });
 }

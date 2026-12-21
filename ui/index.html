@@ -90,8 +90,8 @@
           <form id="dl-form" class="inline dl-form" hidden>
             <label class="sr" for="dl-title">Sınav adı</label>
             <input id="dl-title" type="text" autocomplete="off" maxlength="80" placeholder="Sınav adı" required>
-            <label class="sr" for="dl-at">Tarih ve saat</label>
-            <input id="dl-at" type="datetime-local" required>
+            <button id="dl-at" class="date-button" type="button" popovertarget="dl-cal" aria-haspopup="dialog" aria-expanded="false">Tarih ve saat seç</button>
+            <div id="dl-cal" class="cal" popover role="dialog" aria-label="Tarih ve saat"></div>
             <label class="sr" for="dl-hours">Hedef saat</label>
             <input id="dl-hours" type="text" inputmode="decimal" autocomplete="off" placeholder="Hedef saat (isteğe bağlı)">
             <button class="text" type="submit">Ekle</button>
