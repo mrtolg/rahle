@@ -1,0 +1,9 @@
+{
+  "theme": ["system", "light", "dark"],
+  "accent": ["amber", "blue", "teal", "green", "purple", "graphite"],
+  "clock_face": ["plain", "flip", "roll", "words"],
+  "lists": ["always", "idle", "hidden"],
+  "sound": ["off", "brown", "pink", "rain"],
+  "timer_mode": ["pomodoro", "flow"],
+  "window_mode": ["board", "mini"]
+}

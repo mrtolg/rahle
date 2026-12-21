@@ -1,16 +1,10 @@
 import { api } from './api.js';
 import { $, h } from './dom.js';
 import { buildField } from './fields.js';
+import { ACCENTS, FACE_NAMES, LISTS, SOUNDS, THEMES } from './options.js';
 import { PLANS, planOf, withPlan } from './plans.js';
 import { createSheet } from './sheet.js';
 import { state } from './state.js';
-
-export const SOUNDS = [['off', 'Kapalı'], ['brown', 'Kahverengi gürültü'], ['pink', 'Pembe gürültü'], ['rain', 'Yağmur']];
-
-export const ACCENTS = [['amber', 'Kehribar'], ['blue', 'Mavi'], ['teal', 'Turkuaz'], ['green', 'Yeşil'], ['purple', 'Mor'], ['graphite', 'Grafit']];
-
-export const THEMES = [['system', 'Sistemle aynı'], ['light', 'Açık'], ['dark', 'Koyu']];
-export const FACE_NAMES = [['plain', 'Yalın'], ['flip', 'Yaprak'], ['roll', 'Kayan'], ['words', 'Sözle']];
 
 const PLAN_OPTIONS = [
   ...PLANS.map((p) => [p.id, `${p.name} (${p.focus}/${p.short})`]),
@@ -24,7 +18,7 @@ const GROUPS = [
     { key: 'accent', label: 'Renk', type: 'swatch', options: ACCENTS },
     { key: 'clock_face', label: 'Saat yüzü', type: 'select', options: FACE_NAMES },
     { key: 'hero_timer', label: 'Seans sürerken kalan süreyi büyük göster', type: 'check' },
-    { key: 'lists', label: 'Görevler ve sınavlar', type: 'select', options: [['always', 'Hep görünsün'], ['idle', 'Odak sürerken gizle'], ['hidden', 'Gizli kalsın']] },
+    { key: 'lists', label: 'Görevler ve sınavlar', type: 'select', options: LISTS },
   ]],
   ['Zamanlayıcı', [
     { key: 'plan', label: 'Plan', type: 'select', options: PLAN_OPTIONS, read: planOf, write: withPlan },

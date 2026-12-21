@@ -3,14 +3,13 @@ const MIN = 60e3;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 
-const DEFAULTS = {
+export const DEFAULTS = {
   timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, long_every: 4,
   auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, theme: 'system', accent: 'amber', lists: 'idle', sound: 'off', volume: 0.4,
   duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
   night_dim: true, break_scene: false, best_hours: false, autostart: false,
   window_mode: 'board', day_start_hour: 0, day_end_hour: 24,
-  // Open the page with ?setup to see the first-run setup.
-  setup_done: !new URLSearchParams(location.search).has('setup'),
+  setup_done: false,
 };
 
 const freshTimer = () => ({
@@ -27,7 +26,8 @@ export function createMock() {
   let timeout;
 
   const s = {
-    settings: { ...DEFAULTS },
+    // The first-run setup stays out of the way unless the page is opened with ?setup.
+    settings: { ...DEFAULTS, setup_done: !new URLSearchParams(location.search).has('setup') },
     timer: freshTimer(),
     tasks: [
       { id: 1, title: 'Lineer cebir, 3. bölüm', subject: 'Lineer cebir', done: false, done_at_ms: null },
@@ -86,7 +86,7 @@ export function createMock() {
       notes: structuredClone(s.notes),
       today: {
         focus_ms,
-        spans: clipped.map(({ start_ms, end_ms }) => ({ start_ms, end_ms })),
+        spans: clipped.map(({ start_ms, end_ms, task_id }) => ({ start_ms, end_ms, task_id: task_id ?? null })),
         by_subject: Object.entries(bySubject).map(([subject, ms]) => ({ subject, focus_ms: ms })).sort((a, b) => b.focus_ms - a.focus_ms),
         by_task: [...byTask].map(([task_id, ms]) => ({ task_id, focus_ms: ms })),
       },
