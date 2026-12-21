@@ -1,0 +1,200 @@
+// In-memory stand-in for the Tauri backend, used when the page is opened in a plain browser.
+const MIN = 60e3;
+const HOUR = 3600e3;
+const DAY = 24 * HOUR;
+
+const DEFAULTS = {
+  timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, long_every: 4,
+  auto_advance: false, hour24: true, show_seconds: false, sound: 'off', volume: 0.4,
+  duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
+  night_dim: true, break_scene: false, best_hours: false, autostart: false,
+  window_mode: 'board', day_start_hour: 7, day_end_hour: 24,
+};
+
+const freshTimer = () => ({
+  phase: 'focus', status: 'idle', mode: 'pomodoro', ends_at_ms: null, remaining_ms: null,
+  segment_started_at_ms: null, elapsed_ms: 0, cycle: 0, task_id: null,
+});
+
+const startOfDay = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+
+export function createMock() {
+  const subs = {};
+  const now0 = Date.now();
+  let seq = 100;
+  let timeout;
+
+  const s = {
+    settings: { ...DEFAULTS },
+    timer: freshTimer(),
+    tasks: [
+      { id: 1, title: 'Lineer cebir, 3. bölüm', subject: 'Lineer cebir', done: false, done_at_ms: null },
+      { id: 2, title: 'Fizik problemleri', subject: 'Fizik II', done: false, done_at_ms: null },
+      { id: 3, title: 'Olasılık özeti', subject: 'Olasılık', done: false, done_at_ms: null },
+      { id: 4, title: 'Kütüphane kitabını iade et', subject: null, done: true, done_at_ms: now0 - HOUR },
+    ],
+    deadlines: [
+      { id: 1, title: 'Fizik II', at_ms: now0 + 4 * DAY + 2 * HOUR, target_hours: 20, created_at_ms: now0 - 10 * DAY },
+      { id: 2, title: 'Olasılık', at_ms: now0 + 11 * DAY, target_hours: null, created_at_ms: now0 - 10 * DAY },
+      { id: 3, title: 'Kimya laboratuvarı', at_ms: now0 + 31 * HOUR, target_hours: null, created_at_ms: now0 - 10 * DAY },
+    ],
+    notes: [],
+    sessions: [
+      { start_ms: now0 - 3 * HOUR, end_ms: now0 - 3 * HOUR + 25 * MIN, task_id: 1, subject: 'Lineer cebir' },
+      { start_ms: now0 - 90 * MIN, end_ms: now0 - 60 * MIN, task_id: 2, subject: 'Fizik II' },
+    ],
+    pastWeekMin: [90, 120, 45, 150, 60, 0, 0],
+  };
+
+  const phaseMs = (phase) =>
+    MIN * (phase === 'focus' ? s.settings.focus_min : phase === 'short_break' ? s.settings.short_break_min : s.settings.long_break_min);
+
+  function emit(name, payload) {
+    subs[name]?.forEach((cb) => cb(payload));
+  }
+
+  function snapshot() {
+    const now = Date.now();
+    const d0 = startOfDay(now);
+    const clipped = s.sessions
+      .map((x) => ({ ...x, start_ms: Math.max(x.start_ms, d0), end_ms: Math.min(x.end_ms, d0 + DAY) }))
+      .filter((x) => x.end_ms > x.start_ms);
+    const focus_ms = clipped.reduce((sum, x) => sum + x.end_ms - x.start_ms, 0);
+    const bySubject = {};
+    for (const x of clipped) if (x.subject) bySubject[x.subject] = (bySubject[x.subject] ?? 0) + x.end_ms - x.start_ms;
+
+    const today = (new Date(now).getDay() + 6) % 7;
+    const days_ms = s.pastWeekMin.map((m, i) => (i < today ? m * MIN : i === today ? focus_ms : 0));
+    const streak_days = focus_ms > 0 ? 4 : 3;
+
+    const pace = s.deadlines.filter((d) => d.target_hours).map((d) => {
+      const remaining_ms = Math.max(0, d.target_hours * HOUR - 6 * HOUR);
+      const daysLeft = Math.max(1, Math.ceil((d.at_ms - now) / DAY));
+      return { deadline_id: d.id, remaining_ms, needed_today_ms: remaining_ms / daysLeft, done_today_ms: focus_ms };
+    });
+
+    return {
+      settings: { ...s.settings },
+      timer: { ...s.timer },
+      tasks: structuredClone(s.tasks),
+      deadlines: structuredClone(s.deadlines),
+      notes: structuredClone(s.notes),
+      today: {
+        focus_ms,
+        spans: clipped.map(({ start_ms, end_ms }) => ({ start_ms, end_ms })),
+        by_subject: Object.entries(bySubject).map(([subject, ms]) => ({ subject, focus_ms: ms })).sort((a, b) => b.focus_ms - a.focus_ms),
+      },
+      week: { days_ms, total_ms: days_ms.reduce((a, b) => a + b, 0), streak_days },
+      pace,
+      best_hours: null,
+      now_ms: now,
+      utc_offset_min: -new Date(now).getTimezoneOffset(),
+    };
+  }
+
+  function addSession(start, end) {
+    const task = s.tasks.find((t) => t.id === s.timer.task_id);
+    if (end - start > 1000) s.sessions.push({ start_ms: start, end_ms: end, task_id: task?.id ?? null, subject: task?.subject ?? null });
+  }
+
+  function begin(taskId) {
+    const t = s.timer;
+    const now = Date.now();
+    if (t.status === 'idle') {
+      t.mode = t.phase === 'focus' && s.settings.timer_mode === 'flow' ? 'flow' : 'pomodoro';
+      t.elapsed_ms = 0;
+      if (t.phase === 'focus') t.task_id = taskId ?? null;
+      t.remaining_ms = t.mode === 'flow' ? null : t.remaining_ms ?? phaseMs(t.phase);
+    }
+    t.status = 'running';
+    t.segment_started_at_ms = now;
+    if (t.mode === 'pomodoro') {
+      t.ends_at_ms = now + t.remaining_ms;
+      t.remaining_ms = null;
+      timeout = setTimeout(() => { finish(); emit('snapshot', snapshot()); }, t.ends_at_ms - now);
+    }
+  }
+
+  function halt() {
+    const t = s.timer;
+    const now = Date.now();
+    clearTimeout(timeout);
+    if (t.phase === 'focus') addSession(t.segment_started_at_ms, now);
+    if (t.mode === 'pomodoro') {
+      t.remaining_ms = t.ends_at_ms - now;
+      t.ends_at_ms = null;
+    } else {
+      t.elapsed_ms += now - t.segment_started_at_ms;
+    }
+    t.segment_started_at_ms = null;
+    t.status = 'paused';
+  }
+
+  function finish() {
+    const t = s.timer;
+    const wasIdle = t.status === 'idle';
+    if (t.status === 'running') halt();
+    const finished = t.phase;
+    const flowMs = t.mode === 'flow' ? t.elapsed_ms : 0;
+    if (finished === 'focus' && !wasIdle) t.cycle += 1;
+    const next = finished !== 'focus' ? 'focus' : t.cycle > 0 && t.cycle % s.settings.long_every === 0 ? 'long_break' : 'short_break';
+    Object.assign(t, {
+      phase: next, status: 'idle', mode: 'pomodoro', ends_at_ms: null, segment_started_at_ms: null, elapsed_ms: 0,
+      remaining_ms: next === 'focus' ? null : flowMs ? Math.round(flowMs / 5) : phaseMs(next),
+    });
+    emit('phase-ended', { finished, next });
+    if (s.settings.auto_advance) begin(null);
+  }
+
+  const commands = {
+    get_snapshot: () => snapshot(),
+    timer_start: ({ taskId }) => begin(taskId),
+    timer_pause: () => halt(),
+    timer_resume: () => begin(null),
+    timer_skip: () => finish(),
+    timer_reset: () => {
+      if (s.timer.status === 'running') halt();
+      clearTimeout(timeout);
+      s.timer = freshTimer();
+    },
+    task_add: ({ title, subject }) => { s.tasks.push({ id: seq++, title, subject, done: false, done_at_ms: null }); },
+    task_toggle: ({ id }) => {
+      const t = s.tasks.find((x) => x.id === id);
+      if (t) { t.done = !t.done; t.done_at_ms = t.done ? Date.now() : null; }
+    },
+    task_remove: ({ id }) => { s.tasks = s.tasks.filter((x) => x.id !== id); },
+    task_move: ({ id, index }) => {
+      const from = s.tasks.findIndex((x) => x.id === id);
+      if (from >= 0) s.tasks.splice(index, 0, ...s.tasks.splice(from, 1));
+    },
+    deadline_add: ({ title, atMs, targetHours }) => {
+      s.deadlines.push({ id: seq++, title, at_ms: atMs, target_hours: targetHours, created_at_ms: Date.now() });
+    },
+    deadline_remove: ({ id }) => { s.deadlines = s.deadlines.filter((x) => x.id !== id); },
+    note_add: ({ text }) => { s.notes.push({ id: seq++, text, at_ms: Date.now() }); },
+    notes_clear: () => { s.notes = []; },
+    settings_update: ({ settings }) => { Object.assign(s.settings, settings); },
+    set_mode: ({ mode }) => { s.settings.window_mode = mode; },
+    idle_answer: () => {},
+    toggle_fullscreen: () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen();
+    },
+  };
+
+  window.__mock = { emit, snapshot };
+
+  return {
+    async invoke(cmd, args = {}) {
+      const fn = commands[cmd];
+      if (!fn) throw new Error(`unknown command ${cmd}`);
+      const result = fn(args);
+      if (cmd !== 'get_snapshot') emit('snapshot', snapshot());
+      return result;
+    },
+    listen(name, cb) {
+      (subs[name] ??= new Set()).add(cb);
+      return Promise.resolve(() => subs[name].delete(cb));
+    },
+  };
+}

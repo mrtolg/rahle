@@ -1,0 +1,45 @@
+@property --phase {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #E0A458;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #F5F3EE;
+  --fg: #1D1E20;
+  --muted: #55534D;
+  --focus: #7A4D04;
+  --break: #245C4C;
+  --track: #86847D;
+  --line: #DDD9CE;
+  --dim-night: 0.9;
+
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --dim: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315;
+    --fg: #E8E6E1;
+    --muted: #9A9892;
+    --focus: #E0A458;
+    --break: #6FB3A0;
+    --track: #666A6E;
+    --dim-night: 0.86;
+    --line: #26292C;
+  }
+}
+
+html[data-phase="focus"] { --phase: var(--focus); }
+html[data-phase="break"] { --phase: var(--break); }
+html[data-night] { --dim: var(--dim-night); }
+
+html { transition: --phase 400ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { transition: none; }
+}

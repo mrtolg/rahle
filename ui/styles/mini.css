@@ -1,0 +1,26 @@
+html[data-mode="mini"] { font-size: 13px; }
+html[data-mode="mini"] body { overflow: hidden; }
+html[data-mode="mini"] #app { height: 100dvh; min-height: 0; overflow: hidden; }
+html[data-mode="mini"] #board, html[data-mode="mini"] #sheet { display: none; }
+html[data-mode="board"] #mini { display: none; }
+
+.mini {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0 1.1rem;
+  user-select: none;
+}
+.mini > * { margin: 0; pointer-events: none; }
+.mini-time { font: 500 2.4rem / 1 var(--font-display); letter-spacing: -0.01em; white-space: nowrap; }
+.mini-phase { font-size: 1rem; color: var(--phase); }
+.mini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+.mini-fill { height: 100%; background: var(--phase); transform-origin: left; transform: scaleX(var(--p, 0)); }
+
+html[data-mode="mini"] .quick { inset: 0; width: auto; transform: none; display: grid; align-content: center; border: 0; padding: 0 1.1rem; }
+html[data-mode="mini"] .quick input { font-size: 1.2rem; }
+html[data-mode="mini"] .prompt { inset: 0; transform: none; border: 0; padding: 0.4rem 1rem; gap: 0.3rem; align-content: center; }
+html[data-mode="mini"] .prompt p { font-size: 1.15rem; }

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="tr" data-mode="board" data-phase="focus">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Rahle</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/board.css">
+  <link rel="stylesheet" href="styles/mini.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="app">
+    <main id="board">
+      <header class="top">
+        <p id="date" class="date"></p>
+        <div class="tools">
+          <label>
+            <span class="sr">Ortam sesi</span>
+            <select id="snd-kind">
+              <option value="off">Ses kapalı</option>
+              <option value="brown">Kahverengi gürültü</option>
+              <option value="pink">Pembe gürültü</option>
+              <option value="rain">Yağmur</option>
+            </select>
+          </label>
+          <label>
+            <span class="sr">Ses düzeyi</span>
+            <input id="snd-vol" type="range" min="0" max="1" step="0.05">
+          </label>
+          <button id="btn-settings" class="icon" type="button" aria-label="Ayarları aç" title="Ayarlar ( , )">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section id="hero" class="hero" aria-label="Saat ve zamanlayıcı">
+        <p id="clock" class="clock"><span id="clk-hm"></span><span id="clk-s" class="sec"></span><span id="clk-ap" class="ap"></span></p>
+        <p id="phase" class="phase"><span id="ph-word"></span><span class="sep"> · </span><span id="ph-time" class="num"></span><span id="ph-tail" class="tail"></span></p>
+        <p id="task-now" class="task-now"></p>
+        <p id="sr-phase" class="sr" aria-live="polite"></p>
+        <div class="actions">
+          <button id="btn-main" class="text primary" type="button"></button>
+          <button id="btn-skip" class="text" type="button" hidden></button>
+          <button id="btn-reset" class="text" type="button">Sıfırla</button>
+        </div>
+        <div id="scene" class="scene" hidden>
+          <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="40"/></svg>
+          <p>20 saniye uzağa bak</p>
+        </div>
+        <section id="notes" class="notes" aria-labelledby="h-notes" hidden>
+          <h2 id="h-notes">Park notları</h2>
+          <ul id="note-list"></ul>
+          <button id="btn-notes-clear" class="text" type="button">Notları temizle</button>
+        </section>
+      </section>
+
+      <div class="lower">
+        <section class="col" aria-labelledby="h-tasks">
+          <div class="col-head">
+            <h2 id="h-tasks">Görevler</h2>
+            <button id="btn-task-add" class="text" type="button">Görev ekle <kbd>T</kbd></button>
+          </div>
+          <ul id="task-list" class="rows"></ul>
+          <form id="task-form" class="inline" hidden>
+            <label class="sr" for="task-input">Yeni görev</label>
+            <input id="task-input" type="text" autocomplete="off" maxlength="120" placeholder="Görev adı, ders için sonuna @Fizik II">
+          </form>
+        </section>
+
+        <section class="col" aria-labelledby="h-deadlines">
+          <div class="col-head">
+            <h2 id="h-deadlines">Sınavlar</h2>
+            <button id="btn-dl-add" class="text" type="button">Sınav ekle <kbd>D</kbd></button>
+          </div>
+          <ul id="dl-list" class="rows"></ul>
+          <form id="dl-form" class="inline dl-form" hidden>
+            <label class="sr" for="dl-title">Sınav adı</label>
+            <input id="dl-title" type="text" autocomplete="off" maxlength="80" placeholder="Sınav adı" required>
+            <label class="sr" for="dl-at">Tarih ve saat</label>
+            <input id="dl-at" type="datetime-local" required>
+            <label class="sr" for="dl-hours">Hedef saat</label>
+            <input id="dl-hours" type="text" inputmode="decimal" autocomplete="off" placeholder="Hedef saat (isteğe bağlı)">
+            <button class="text" type="submit">Ekle</button>
+          </form>
+        </section>
+      </div>
+
+      <section class="stats" aria-label="İstatistikler">
+        <p class="stat-line">
+          <span><span id="st-today" class="num"></span> bugün</span>
+          <span><span id="st-week" class="num"></span> hafta</span>
+          <span><span id="st-streak" class="num"></span> seri</span>
+          <span id="st-best" hidden></span>
+        </p>
+        <div id="st-bars" class="bars" role="img"></div>
+        <details id="subjects" class="subjects">
+          <summary>Derslere göre</summary>
+          <ul id="subject-list"></ul>
+        </details>
+      </section>
+
+      <footer id="dayline" class="dayline" role="img"></footer>
+    </main>
+
+    <section id="mini" class="mini" data-tauri-drag-region aria-label="Rahle mini">
+      <p id="mini-time" class="mini-time" data-tauri-drag-region></p>
+      <p id="mini-phase" class="mini-phase" data-tauri-drag-region></p>
+      <div class="mini-bar" data-tauri-drag-region><div id="mini-fill" class="mini-fill" data-tauri-drag-region></div></div>
+    </section>
+
+    <form id="note-form" class="quick" hidden>
+      <label class="sr" for="note-input">Park notu</label>
+      <input id="note-input" type="text" autocomplete="off" maxlength="140" placeholder="Aklına gelen şeyi yaz, Enter ile kaydet">
+    </form>
+
+    <div id="idle-prompt" class="prompt" role="alertdialog" aria-labelledby="idle-q" hidden>
+      <p id="idle-q">Hâlâ çalışıyor musun?</p>
+      <div>
+        <button id="idle-yes" class="text primary" type="button">Evet, çalışıyorum</button>
+        <button id="idle-no" class="text" type="button">Hayır, ara verdim</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-head">
+      <h2 id="sheet-title">Ayarlar</h2>
+      <button id="sheet-close" class="icon" type="button" aria-label="Ayarları kapat">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+      </button>
+    </div>
+    <div id="sheet-body"></div>
+  </aside>
+</body>
+</html>
