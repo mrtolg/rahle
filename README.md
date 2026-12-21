@@ -1,0 +1,94 @@
+# Rahle
+
+[![CI](https://github.com/mrtolg/rahle/actions/workflows/ci.yml/badge.svg)](https://github.com/mrtolg/rahle/actions/workflows/ci.yml)
+
+A clock to leave open on the side monitor while you study. Next to the time it keeps a focus timer, today's tasks, exam countdowns and a ruler of the day that fills in as you work. The interface is in Turkish. A *rahle* is the low wooden stand a book rests on.
+
+![The board in dark mode, with a focus session running](docs/pano.png)
+
+Rahle is a Tauri app: the timer, statistics and storage are plain Rust, and the window is HTML, CSS and JavaScript with no framework and no build step. It runs on Windows and macOS.
+
+## What it does
+
+- Shows the time on one of four clock faces (plain, flip, rolling digits, or written out in words), in light or dark, with six accent colours.
+- Runs a focus timer. Pick a ready-made plan (25/5, 50/10, 90/20 or 15/3), set your own lengths, or use flow mode, which counts up and suggests a break a fifth as long as the time you worked. The timer stores end times, not a countdown, so it stays right when the computer sleeps.
+- Keeps today's tasks. Type `Türev alıştırmaları @Matematik` to give a task a subject; a session started on a task counts toward both.
+- Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today.
+- Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams. The two hours either side of now are magnified.
+- Plays brown noise, pink noise or rain, generated in the app.
+- Takes a parking note when something crosses your mind mid-session, and lists the notes at the break.
+- Asks whether you are still working after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away.
+- Shrinks to a small always-on-top strip with the time and the time left.
+- Walks through the look, the plan, and notifications and sound on first run.
+
+Everything is stored on the computer, in `%APPDATA%\app.rahle.clock` on Windows and `~/Library/Application Support/app.rahle.clock` on macOS. There is no account, and the app makes no network requests.
+
+![The day ruler](docs/cetvel.png)
+
+![The board in light mode](docs/pano-acik.png)
+
+## Install
+
+There are no published releases yet. The [Build installers](.github/workflows/build.yml) workflow produces a Windows installer (`.exe`) and a Mac disk image (`.dmg`); run it from the Actions tab and download the files from the run, or push a tag such as `v0.1.0` to get a draft release with both attached.
+
+Windows needs the WebView2 runtime. Windows 11 has it, and the installer fetches it on Windows 10 if it is missing.
+
+macOS needs version 14.5 or later. The Mac build is signed ad hoc and not notarised, because notarising needs a paid Apple Developer account. macOS will refuse to open it the first time; allow it under System Settings → Privacy & Security → Open Anyway, or clear the quarantine flag:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Rahle.app
+```
+
+The Mac build is compiled and started in CI. Nobody has used it on a real Mac yet, so the mini window, full screen and the menu bar icon are untested there.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Start or pause |
+| S | End the session, or skip the break |
+| R | Reset |
+| T, D | New task, new exam |
+| G | Show or hide tasks and exams |
+| N | Parking note |
+| Y | Change the clock face |
+| I | This week |
+| M, F | Mini window, full screen |
+| , | Settings |
+| Ctrl+Alt+P | Start or pause from any app |
+| Ctrl+Alt+N | Parking note from any app |
+
+On a Mac the last two are ⌃⌥P and ⌃⌥N.
+
+## Build from source
+
+You need Rust (stable), Node 22 or later, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```sh
+npm install
+npm run dev      # run the app
+npm run build    # build the installer for this system
+```
+
+## Tests
+
+```sh
+npm test             # Rust core and the DOM-free JavaScript
+npm run test:e2e     # starts the real window on scratch data (Windows only)
+```
+
+[docs/TESTING.md](docs/TESTING.md) says what each layer covers and what is still checked by hand.
+
+## Layout
+
+| Path | What is in it |
+| --- | --- |
+| `crates/core` | Timer state machine, statistics, storage. No Tauri; the current time is passed in, so tests need no clock. |
+| `src-tauri` | The shell: commands, the scheduler thread, window modes, tray, global shortcuts, idle detection. |
+| `ui` | The window. ES modules loaded as they are; `js/mock.js` stands in for the backend so the page also opens in a browser. |
+| `contract` | Default settings and menu values that both the Rust and the JavaScript tests are checked against. |
+| `tests/e2e` | The smoke test, a sample-data writer and the script that takes the screenshots in `docs`. |
+
+## License
+
+The source is available under the [PolyForm Strict License 1.0.0](LICENSE): noncommercial use only, and no redistribution or modified versions.
