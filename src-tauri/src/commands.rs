@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rahle_core::model::{Deadline, Id, Ms, Note, Settings, Snapshot, Task, WindowMode};
+use rahle_core::model::{Deadline, Id, Ms, Note, Settings, Snapshot, Task, Theme, WindowMode};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -165,6 +165,8 @@ pub fn settings_update(app: AppHandle, mut settings: Settings) {
         changed
     });
 
+    apply_theme(&app, settings.theme);
+
     if autostart_changed {
         let launcher = app.autolaunch();
         let result = if settings.autostart { launcher.enable() } else { launcher.disable() };
@@ -172,6 +174,15 @@ pub fn settings_update(app: AppHandle, mut settings: Settings) {
             eprintln!("could not change autostart: {e}");
         }
     }
+}
+
+/// Matches the window frame and native menus to the chosen theme.
+pub fn apply_theme(app: &AppHandle, theme: Theme) {
+    app.set_theme(match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    });
 }
 
 #[tauri::command]

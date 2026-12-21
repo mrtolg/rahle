@@ -63,6 +63,7 @@ fn main() {
             let core = Core::load(dir.clone());
             let mode = core.data.settings.window_mode;
             let mut geometry = Geometry::load(&dir);
+            commands::apply_theme(app.handle(), core.data.settings.theme);
 
             if let Some(win) = app.get_webview_window("main") {
                 if let Err(e) = geometry.apply(&win, mode) {

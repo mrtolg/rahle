@@ -132,6 +132,40 @@ pub enum ClockFace {
     Words,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Follow the operating system.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// The colour of the focus phase. Each one brings its own break colour.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Accent {
+    #[default]
+    Amber,
+    Blue,
+    Teal,
+    Green,
+    Purple,
+    Graphite,
+}
+
+/// When the board shows the task and exam lists.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ListsMode {
+    Always,
+    /// Hidden while a focus phase is running.
+    #[default]
+    Idle,
+    Hidden,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
@@ -149,6 +183,9 @@ pub struct Settings {
     /// While a phase is running or paused, the large display shows the timer
     /// instead of the time of day.
     pub hero_timer: bool,
+    pub theme: Theme,
+    pub accent: Accent,
+    pub lists: ListsMode,
     pub sound: SoundKind,
     /// 0.0 to 1.0
     pub volume: f64,
@@ -180,6 +217,9 @@ impl Default for Settings {
             show_seconds: false,
             clock_face: ClockFace::Plain,
             hero_timer: false,
+            theme: Theme::System,
+            accent: Accent::Amber,
+            lists: ListsMode::Idle,
             sound: SoundKind::Off,
             volume: 0.4,
             duck_on_break: true,
@@ -192,7 +232,7 @@ impl Default for Settings {
             best_hours: false,
             autostart: false,
             window_mode: WindowMode::Board,
-            day_start_hour: 7,
+            day_start_hour: 0,
             day_end_hour: 24,
         }
     }
