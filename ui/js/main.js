@@ -2,7 +2,7 @@ import { api, on } from './api.js';
 import { createTicker, renderClock } from './clock.js';
 import { cueFor } from './cue.js';
 import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } from './deadlines.js';
-import { renderDayline } from './dayline.js';
+import { renderDayline, toggleRulerZoom } from './dayline.js';
 import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
 import { durationText } from './format.js';
@@ -15,6 +15,7 @@ import { state } from './state.js';
 import { renderStats, renderSubjects } from './stats.js';
 import { closeTaskForm, initTasks, openTaskForm, renderTasks } from './tasks.js';
 import { initTimer, liveFocusMs, renderTimer, togglePrimary } from './timer.js';
+import { listsVisible } from './timing.js';
 import { initTips } from './tip.js';
 
 const root = document.documentElement;
@@ -35,9 +36,7 @@ function applyLists() {
     listsKey = key;
     listsOverride = null;
   }
-  const focusing = timer.phase === 'focus' && timer.status === 'running';
-  const byRule = settings.lists === 'always' || (settings.lists === 'idle' && !focusing);
-  const visible = listsOverride ?? byRule;
+  const visible = listsVisible(settings, timer, listsOverride);
   if ((root.dataset.lists === 'on') === visible) return;
   // The readout grows or shrinks with the room; let it glide only for this change.
   if (root.dataset.lists) {
@@ -137,6 +136,7 @@ const SHORTCUTS = {
   t: () => !isMini() && (showLists(), openTaskForm()),
   d: () => !isMini() && (showLists(), openDeadlineForm()),
   i: () => !isMini() && weekSheet.show(),
+  z: () => !isMini() && toggleRulerZoom(),
   ',': () => !isMini() && openSettings(),
 };
 

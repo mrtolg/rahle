@@ -95,21 +95,30 @@ li > .pace { display: flex; align-items: center; gap: 0.7rem; }
 }
 
 /* ---------- Ruler ---------- */
-#dayline { min-width: 0; }
-.rl {
-  --pad: 1.1rem;
-  position: relative; height: 4rem; margin-inline: var(--pad); width: calc(100% - 2 * var(--pad));
+#dayline { min-width: 0; --pad: 1.1rem; }
+.rl-head {
+  display: flex; align-items: center; gap: 1.25rem; min-height: 1.9rem; margin-inline: var(--pad);
+  font-size: var(--small);
 }
-.rl-edge { position: absolute; left: 0; right: 0; top: 2.1rem; height: 1px; background: var(--line); }
-.rl-tick { position: absolute; top: 2.1rem; width: 1px; height: 0.4rem; margin-left: -0.5px; background: var(--track); }
+.rl-next { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-head .text { margin-right: -0.7rem; white-space: nowrap; }
+.rl-head .text[aria-pressed="true"] { color: var(--fg); }
+
+.rl { position: relative; height: 4.4rem; margin-inline: var(--pad); }
+.rl-edge, .rl-past { position: absolute; left: 0; top: 2.5rem; height: 1px; }
+.rl-edge { right: 0; background: var(--line); }
+/* The part of the day that is already behind. */
+.rl-past { height: 2px; margin-top: -0.5px; background: var(--muted); }
+.rl-tick { position: absolute; top: 2.5rem; width: 1px; height: 0.28rem; margin-left: -0.5px; background: var(--track); }
+.rl-tick.hour { height: 0.5rem; }
 .rl-tick.major { height: 0.75rem; background: var(--muted); }
 .rl-hour {
-  position: absolute; top: 2.95rem; transform: translateX(-50%);
+  position: absolute; top: 3.4rem; transform: translateX(-50%);
   font-size: 0.9375rem; line-height: 1; color: var(--muted);
 }
 
 .rl-bar, .rl-ghost {
-  position: absolute; top: 1.15rem; height: 0.9rem; min-width: 5px; box-sizing: border-box;
+  position: absolute; top: 1.05rem; height: 1.3rem; min-width: 5px; box-sizing: border-box;
 }
 .rl-bar {
   border-inline: 1px solid transparent; background: var(--focus); background-clip: padding-box;
@@ -119,12 +128,17 @@ li > .pace { display: flex; align-items: center; gap: 0.7rem; }
 .rl-bar:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 /* Hit area wider than the painted bar. */
 .rl-bar::after { content: ""; position: absolute; inset: -0.4rem -3px 0; }
+.rl-len {
+  display: block; overflow: hidden; font-size: var(--small); font-weight: 600; line-height: 1.3rem;
+  text-align: center; white-space: nowrap; color: var(--bg);
+}
 
 .rl-ghost { border: 1.5px solid var(--focus); border-radius: 4px; }
 .rl-ghost.break { border-color: var(--break); }
+.rl-end { position: absolute; top: 1.05rem; padding-left: 0.45rem; font-size: var(--small); line-height: 1.3rem; color: var(--muted); }
 
 .rl-now {
-  position: absolute; top: 0.85rem; width: 2px; height: 2.4rem; margin-left: -1px; background: var(--fg);
+  position: absolute; top: 0.75rem; width: 2px; height: 2.65rem; margin-left: -1px; background: var(--fg);
   pointer-events: none;
 }
 .rl-now::before {
