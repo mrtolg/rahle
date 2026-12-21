@@ -1,0 +1,116 @@
+// Starts the debug build against a scratch data folder and drives its window
+// over the WebView2 debugging port. Windows only: WKWebView has no such port.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function exePath() {
+  const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps'], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+  const exe = join(meta.target_directory, 'debug', 'rahle.exe');
+  if (!existsSync(exe)) throw new Error(`${exe} is missing; run "cargo build -p rahle" first`);
+  return exe;
+}
+
+export const scratchDir = (name) => mkdtempSync(join(tmpdir(), `rahle-${name}-`));
+
+export function removeDir(dir) {
+  // WebView2 lets go of its files a moment after the app is gone.
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch {
+    // A leftover scratch folder is not worth failing a test over.
+  }
+}
+
+/** Launches the app. `dataDir` holds its state; `profileDir` keeps its WebView2 apart from an installed copy. */
+export async function launch({ exe, dataDir, profileDir, port }) {
+  const child = spawn(exe, [], {
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      RAHLE_DATA_DIR: dataDir,
+      WEBVIEW2_USER_DATA_FOLDER: profileDir,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    },
+  });
+
+  let socket;
+  for (let attempt = 0; attempt < 100 && !socket; attempt++) {
+    await sleep(200);
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      const page = targets.find((t) => t.type === 'page');
+      if (page) socket = new WebSocket(page.webSocketDebuggerUrl);
+    } catch {
+      // The port isn't open yet.
+    }
+  }
+  if (!socket) {
+    child.kill();
+    throw new Error('the app window never appeared');
+  }
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+
+  let lastId = 0;
+  const waiting = new Map();
+  socket.onmessage = (message) => {
+    const reply = JSON.parse(message.data);
+    waiting.get(reply.id)?.(reply);
+    waiting.delete(reply.id);
+  };
+  const send = (method, params = {}) => new Promise((resolve) => {
+    waiting.set(++lastId, resolve);
+    socket.send(JSON.stringify({ id: lastId, method, params }));
+  });
+
+  /** Runs the body of an async function in the page and returns its result. */
+  async function page(body) {
+    const { result } = await send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'the page threw');
+    return result.result.value;
+  }
+
+  async function until(body, what) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (await page(body).catch(() => false)) return;
+      await sleep(100);
+    }
+    throw new Error(`timed out waiting for ${what}`);
+  }
+
+  async function click(selector) {
+    const at = await page(`const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    }
+  }
+
+  const type = (text) => send('Input.insertText', { text });
+  const pressEnter = async () => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  };
+  const snapshot = () => page(`return window.__TAURI__.core.invoke('get_snapshot');`);
+  const screenshot = async (file) => {
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+  };
+
+  await until(`return Boolean(window.__TAURI__) && document.querySelector('#face').childElementCount > 0;`, 'the board to draw');
+
+  return {
+    page, until, click, type, pressEnter, snapshot, screenshot,
+    async close() {
+      socket.close();
+      const gone = new Promise((resolve) => child.once('exit', resolve));
+      child.kill();
+      await gone;
+    },
+  };
+}
