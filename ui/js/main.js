@@ -20,6 +20,36 @@ const idlePrompt = $('#idle-prompt');
 const hero = $('#hero');
 const weekButton = $('#btn-week');
 const weekSheet = createSheet($('#week-sheet'));
+const listsButton = $('#btn-lists');
+
+// The user's own show/hide choice, kept until the timer changes state.
+let listsOverride = null;
+let listsKey = '';
+
+function applyLists() {
+  const { settings, timer } = state.snap;
+  const key = `${settings.lists}|${timer.phase}|${timer.status}`;
+  if (key !== listsKey) {
+    listsKey = key;
+    listsOverride = null;
+  }
+  const focusing = timer.phase === 'focus' && timer.status === 'running';
+  const byRule = settings.lists === 'always' || (settings.lists === 'idle' && !focusing);
+  const visible = listsOverride ?? byRule;
+  if ((root.dataset.lists === 'on') === visible) return;
+  // The readout grows or shrinks with the room; let it glide only for this change.
+  if (root.dataset.lists) {
+    root.classList.add('lists-moving');
+    setTimeout(() => root.classList.remove('lists-moving'), 600);
+  }
+  root.dataset.lists = visible ? 'on' : 'off';
+  listsButton.setAttribute('aria-pressed', String(visible));
+}
+
+function showLists(visible = true) {
+  listsOverride = visible;
+  applyLists();
+}
 
 // Offsets in px, one step per minute, so no pixel stays lit for long.
 const DRIFT = [[0, 0], [3, 0], [3, 3], [0, 3], [-3, 3], [-3, 0], [-3, -3], [0, -3], [3, -3]];
@@ -61,6 +91,9 @@ function apply(snap) {
   const { timer, settings } = snap;
   if (timer.status !== 'idle' && timer.phase === 'focus') state.selectedTaskId = timer.task_id;
   root.dataset.mode = settings.window_mode;
+  root.dataset.theme = settings.theme;
+  root.dataset.accent = settings.accent;
+  applyLists();
   if (isMini()) closeSheet();
   renderTasks(snap);
   renderNotes(snap);
@@ -90,8 +123,9 @@ const SHORTCUTS = {
   f: () => !isMini() && api.toggleFullscreen(),
   n: () => openNoteForm(),
   y: () => !isMini() && nextFace(),
-  t: () => !isMini() && openTaskForm(),
-  d: () => !isMini() && openDeadlineForm(),
+  g: () => !isMini() && showLists(root.dataset.lists !== 'on'),
+  t: () => !isMini() && (showLists(), openTaskForm()),
+  d: () => !isMini() && (showLists(), openDeadlineForm()),
   i: () => !isMini() && weekSheet.show(),
   ',': () => !isMini() && openSettings(),
 };
@@ -145,6 +179,7 @@ async function boot() {
   initIdlePrompt();
   initTips();
   weekButton.addEventListener('click', weekSheet.show);
+  listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
   document.addEventListener('keydown', onKey);
   $('#mini').addEventListener('dblclick', () => api.setMode('board'));
 

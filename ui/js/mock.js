@@ -5,10 +5,10 @@ const DAY = 24 * HOUR;
 
 const DEFAULTS = {
   timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, long_every: 4,
-  auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, sound: 'off', volume: 0.4,
+  auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, theme: 'system', accent: 'amber', lists: 'idle', sound: 'off', volume: 0.4,
   duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
   night_dim: true, break_scene: false, best_hours: false, autostart: false,
-  window_mode: 'board', day_start_hour: 7, day_end_hour: 24,
+  window_mode: 'board', day_start_hour: 0, day_end_hour: 24,
 };
 
 const freshTimer = () => ({

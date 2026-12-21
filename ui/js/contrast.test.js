@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
-const [lightPart, darkPart] = css.split('@media (prefers-color-scheme: dark)');
 
-const tokens = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6}|[\d.]+);/g)].map((m) => [m[1], m[2]]));
-const light = tokens(lightPart);
-const dark = { ...light, ...tokens(darkPart) };
+const pairs = Object.fromEntries(
+  [...css.matchAll(/--([\w-]+):\s*light-dark\((#[0-9A-Fa-f]{6}),\s*(#[0-9A-Fa-f]{6})\);/g)].map((m) => [m[1], [m[2], m[3]]]),
+);
+const dim = Number(css.match(/--dim-night:\s*([\d.]+);/)[1]);
+const side = (index) => Object.fromEntries(Object.entries(pairs).map(([name, pair]) => [name, pair[index]]));
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const lin = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -15,11 +16,15 @@ const lum = (hex) => { const [r, g, b] = rgb(hex).map(lin); return 0.2126 * r + 
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 const blend = (fg, bg, alpha) => '#' + rgb(fg).map((c, i) => Math.round(c * alpha + rgb(bg)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('');
 
-const TEXT = ['fg', 'muted', 'focus', 'break', 'urgent'];
+// Everything that is ever used as a text colour, the phase colours of every accent included.
+const TEXT = ['fg', 'muted', 'urgent', 'amber', 'blue', 'teal', 'green', 'purple'];
 const report = [];
 
-for (const [name, t] of [['light', light], ['dark', dark]]) {
-  const dim = Number(t['dim-night']);
+test('tokens.css defines every colour the tests expect', () => {
+  for (const key of [...TEXT, 'bg', 'raised', 'track']) assert.ok(pairs[key], key);
+});
+
+for (const [name, t] of [['light', side(0)], ['dark', side(1)]]) {
   for (const key of TEXT) {
     test(`${name}: ${key} on bg is at least 4.5:1`, () => {
       const r = ratio(t[key], t.bg);

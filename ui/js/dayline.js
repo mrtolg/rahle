@@ -24,7 +24,7 @@ function buildTicks(startHour, endHour) {
   for (let hour = startHour; hour <= endHour; hour += 1) {
     const major = (hour - startHour) % LABEL_EVERY === 0;
     out.push(place(h('span', { class: major ? 'rl-tick major' : 'rl-tick', 'aria-hidden': 'true' }), (hour - startHour) / span));
-    if (major) out.push(place(h('span', { class: 'rl-hour num', 'aria-hidden': 'true', text: pad2(hour % 24) }), (hour - startHour) / span));
+    if (major) out.push(place(h('span', { class: 'rl-hour num', 'aria-hidden': 'true', text: pad2(hour) }), (hour - startHour) / span));
   }
   return out;
 }

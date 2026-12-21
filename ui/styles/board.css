@@ -224,6 +224,13 @@ li:hover .remove, li:focus-within .remove { opacity: 1; }
 .dl-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.4rem 0.6rem; align-items: center; }
 .dl-form #dl-title { grid-column: 1 / -1; }
 
+html[data-lists="off"] .lower { display: none; }
+html[data-lists="off"] .face { --cap: 46vh; }
+html[data-lists="off"] .face-flip { --cap: 40vh; }
+html[data-lists="off"] .face-words { --cap: 15vh; }
+html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
+.icon[aria-pressed="true"] { color: var(--fg); }
+
 .ruler { margin-top: clamp(0.75rem, 2.5vh, 1.75rem); }
 
 /* Things that appear over the board */
@@ -269,7 +276,10 @@ li:hover .remove, li:focus-within .remove { opacity: 1; }
 .keys dd { margin: 0; color: var(--muted); white-space: nowrap; }
 
 .field { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.6rem; border-top: 1px solid var(--line); }
-.field label { flex: 1; }
+.field label, .field .label { flex: 1; }
+.swatches { display: flex; gap: 0.5rem; }
+.swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--c); transition: box-shadow 150ms; }
+.swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--fg); }
 .field input[type="number"] { width: 4.5rem; text-align: right; }
 .field input[type="range"] { width: 9rem; }
 .field input[type="checkbox"] {
@@ -316,6 +326,6 @@ li:hover .remove, li:focus-within .remove { opacity: 1; }
   .scene svg { animation: breathe 9s ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .scrim, .toast, .key, .field input[type="checkbox"]::before { transition: none; }
+  .sheet, .scrim, .toast, .key, .field input[type="checkbox"]::before, html.lists-moving .face { transition: none; }
   .hero.landed .readout { animation: none; }
 }

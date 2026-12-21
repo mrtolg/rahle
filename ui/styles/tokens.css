@@ -4,19 +4,27 @@
   initial-value: #FFA733;
 }
 
+/* Every colour is a light and dark pair; color-scheme picks the side. */
 :root {
   color-scheme: light dark;
 
-  --bg: #F5F5F7;
-  --raised: #FFFFFF;
-  --fg: #1D1D1F;
-  --muted: #5C5C61;
-  --focus: #9A4A00;
-  --break: #00696F;
-  --urgent: #BF2A1F;
-  --track: #86868B;
-  --line: #D2D2D7;
-  --dim-night: 0.9;
+  --bg: light-dark(#F5F5F7, #000000);
+  --raised: light-dark(#FFFFFF, #1C1C1E);
+  --fg: light-dark(#1D1D1F, #F5F5F7);
+  --muted: light-dark(#5C5C61, #A1A1A6);
+  --urgent: light-dark(#BF2A1F, #FF7A70);
+  --track: light-dark(#86868B, #7C7C82);
+  --line: light-dark(#D2D2D7, #2C2C2E);
+
+  --amber: light-dark(#9A4A00, #FFA733);
+  --blue: light-dark(#0B5CC4, #5CA8FF);
+  --teal: light-dark(#00696F, #66D4CF);
+  --green: light-dark(#1B6E3A, #4CD47A);
+  --purple: light-dark(#7A3DB8, #C592FF);
+  --graphite: var(--fg);
+
+  --focus: var(--amber);
+  --break: var(--teal);
 
   /* One family throughout: the system's own, in its text and display cuts. */
   --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -25,24 +33,19 @@
   --font-book: var(--font-text);
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dim-night: 0.9;
   --dim: 1;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* True black: the board sits in peripheral vision, often in a dark room. */
-    --bg: #000000;
-    --raised: #1C1C1E;
-    --fg: #F5F5F7;
-    --muted: #A1A1A6;
-    --focus: #FFA733;
-    --break: #66D4CF;
-    --urgent: #FF7A70;
-    --track: #7C7C82;
-    --line: #2C2C2E;
-    --dim-night: 0.86;
-  }
-}
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+
+/* Warm focus colours rest on teal, cool ones on amber, so the two phases never look alike. */
+html[data-accent="blue"] { --focus: var(--blue); --break: var(--amber); }
+html[data-accent="teal"] { --focus: var(--teal); --break: var(--amber); }
+html[data-accent="green"] { --focus: var(--green); --break: var(--amber); }
+html[data-accent="purple"] { --focus: var(--purple); }
+html[data-accent="graphite"] { --focus: var(--graphite); }
 
 html[data-phase="focus"] { --phase: var(--focus); }
 html[data-phase="break"] { --phase: var(--break); }
