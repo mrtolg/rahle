@@ -15,7 +15,7 @@ const lum = (hex) => { const [r, g, b] = rgb(hex).map(lin); return 0.2126 * r + 
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 const blend = (fg, bg, alpha) => '#' + rgb(fg).map((c, i) => Math.round(c * alpha + rgb(bg)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('');
 
-const TEXT = ['fg', 'muted', 'focus', 'break'];
+const TEXT = ['fg', 'muted', 'focus', 'break', 'urgent'];
 const report = [];
 
 for (const [name, t] of [['light', light], ['dark', dark]]) {
@@ -24,6 +24,11 @@ for (const [name, t] of [['light', light], ['dark', dark]]) {
     test(`${name}: ${key} on bg is at least 4.5:1`, () => {
       const r = ratio(t[key], t.bg);
       report.push(`${name} ${key}/bg ${r.toFixed(2)}`);
+      assert.ok(r >= 4.5, `${r.toFixed(2)}`);
+    });
+    test(`${name}: ${key} on raised is at least 4.5:1`, () => {
+      const r = ratio(t[key], t.raised);
+      report.push(`${name} ${key}/raised ${r.toFixed(2)}`);
       assert.ok(r >= 4.5, `${r.toFixed(2)}`);
     });
     test(`${name}: ${key} on bg stays at least 4.5:1 under night dim`, () => {

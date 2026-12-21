@@ -1,36 +1,46 @@
 @property --phase {
   syntax: '<color>';
   inherits: true;
-  initial-value: #E0A458;
+  initial-value: #FFA733;
 }
 
 :root {
   color-scheme: light dark;
 
-  --bg: #F5F3EE;
-  --fg: #1D1E20;
-  --muted: #55534D;
-  --focus: #7A4D04;
-  --break: #245C4C;
-  --track: #86847D;
-  --line: #DDD9CE;
+  --bg: #F5F5F7;
+  --raised: #FFFFFF;
+  --fg: #1D1D1F;
+  --muted: #5C5C61;
+  --focus: #9A4A00;
+  --break: #00696F;
+  --urgent: #BF2A1F;
+  --track: #86868B;
+  --line: #D2D2D7;
   --dim-night: 0.9;
 
+  /* One family throughout: the system's own, in its text and display cuts. */
   --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-num: var(--font-text);
+  --font-book: var(--font-text);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dim: 1;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111315;
-    --fg: #E8E6E1;
-    --muted: #9A9892;
-    --focus: #E0A458;
-    --break: #6FB3A0;
-    --track: #666A6E;
+    /* True black: the board sits in peripheral vision, often in a dark room. */
+    --bg: #000000;
+    --raised: #1C1C1E;
+    --fg: #F5F5F7;
+    --muted: #A1A1A6;
+    --focus: #FFA733;
+    --break: #66D4CF;
+    --urgent: #FF7A70;
+    --track: #7C7C82;
+    --line: #2C2C2E;
     --dim-night: 0.86;
-    --line: #26292C;
   }
 }
 

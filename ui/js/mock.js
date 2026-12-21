@@ -5,7 +5,7 @@ const DAY = 24 * HOUR;
 
 const DEFAULTS = {
   timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, long_every: 4,
-  auto_advance: false, hour24: true, show_seconds: false, sound: 'off', volume: 0.4,
+  auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, sound: 'off', volume: 0.4,
   duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
   night_dim: true, break_scene: false, best_hours: false, autostart: false,
   window_mode: 'board', day_start_hour: 7, day_end_hour: 24,
@@ -63,6 +63,9 @@ export function createMock() {
     const bySubject = {};
     for (const x of clipped) if (x.subject) bySubject[x.subject] = (bySubject[x.subject] ?? 0) + x.end_ms - x.start_ms;
 
+    const byTask = new Map();
+    for (const x of clipped) if (x.task_id != null) byTask.set(x.task_id, (byTask.get(x.task_id) ?? 0) + x.end_ms - x.start_ms);
+
     const today = (new Date(now).getDay() + 6) % 7;
     const days_ms = s.pastWeekMin.map((m, i) => (i < today ? m * MIN : i === today ? focus_ms : 0));
     const streak_days = focus_ms > 0 ? 4 : 3;
@@ -83,6 +86,7 @@ export function createMock() {
         focus_ms,
         spans: clipped.map(({ start_ms, end_ms }) => ({ start_ms, end_ms })),
         by_subject: Object.entries(bySubject).map(([subject, ms]) => ({ subject, focus_ms: ms })).sort((a, b) => b.focus_ms - a.focus_ms),
+        by_task: [...byTask].map(([task_id, ms]) => ({ task_id, focus_ms: ms })),
       },
       week: { days_ms, total_ms: days_ms.reduce((a, b) => a + b, 0), streak_days },
       pace,

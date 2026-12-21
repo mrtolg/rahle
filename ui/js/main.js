@@ -2,17 +2,24 @@ import { api, on } from './api.js';
 import { createTicker, renderClock } from './clock.js';
 import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } from './deadlines.js';
 import { renderDayline } from './dayline.js';
-import { $ } from './dom.js';
+import { $, setText } from './dom.js';
+import { FACES } from './faces.js';
+import { durationText } from './format.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
-import { closeSettings, initSettings, openSettings, settingsOpen, syncSettings } from './settings.js';
+import { initSettings, openSettings, syncSettings } from './settings.js';
+import { closeSheet, createSheet, sheetOpen } from './sheet.js';
 import { chime, initSound, syncSound } from './sound.js';
 import { state } from './state.js';
-import { closeSubjects, renderStats, renderSubjects } from './stats.js';
+import { renderStats, renderSubjects } from './stats.js';
 import { closeTaskForm, initTasks, openTaskForm, renderTasks } from './tasks.js';
-import { initTimer, renderTimer, togglePrimary } from './timer.js';
+import { initTimer, liveFocusMs, renderTimer, togglePrimary } from './timer.js';
+import { initTips } from './tip.js';
 
 const root = document.documentElement;
 const idlePrompt = $('#idle-prompt');
+const hero = $('#hero');
+const weekButton = $('#btn-week');
+const weekSheet = createSheet($('#week-sheet'));
 
 // Offsets in px, one step per minute, so no pixel stays lit for long.
 const DRIFT = [[0, 0], [3, 0], [3, 3], [0, 3], [-3, 3], [-3, 0], [-3, -3], [0, -3], [3, -3]];
@@ -33,9 +40,11 @@ function tick(date, force) {
   const { snap } = state;
   if (!snap) return;
   const now = date.getTime();
-  renderClock(date, snap.settings);
+  renderClock(date, snap);
   renderTimer(snap, now);
   renderStats(snap, now);
+  const today = snap.today.focus_ms + liveFocusMs(snap, now);
+  setText(weekButton, today >= 60000 ? `Bugün ${durationText(today)}` : 'Bu hafta');
   const minute = Math.floor(now / 60000);
   if (force || minute !== lastMinute) {
     lastMinute = minute;
@@ -52,7 +61,7 @@ function apply(snap) {
   const { timer, settings } = snap;
   if (timer.status !== 'idle' && timer.phase === 'focus') state.selectedTaskId = timer.task_id;
   root.dataset.mode = settings.window_mode;
-  if (isMini()) closeSettings();
+  if (isMini()) closeSheet();
   renderTasks(snap);
   renderNotes(snap);
   renderSubjects(snap);
@@ -62,7 +71,13 @@ function apply(snap) {
 }
 
 function closeTopmost() {
-  return closeNoteForm() || closeSettings() || closeTaskForm() || closeDeadlineForm() || closeSubjects();
+  return closeNoteForm() || closeSheet() || closeTaskForm() || closeDeadlineForm();
+}
+
+function nextFace() {
+  const { settings } = state.snap;
+  const next = FACES[(FACES.indexOf(settings.clock_face) + 1) % FACES.length];
+  api.settingsUpdate({ ...settings, clock_face: next });
 }
 
 const typing = (el) => el.matches?.('input, textarea, select, [contenteditable]');
@@ -74,8 +89,10 @@ const SHORTCUTS = {
   m: () => api.setMode(isMini() ? 'board' : 'mini'),
   f: () => !isMini() && api.toggleFullscreen(),
   n: () => openNoteForm(),
+  y: () => !isMini() && nextFace(),
   t: () => !isMini() && openTaskForm(),
   d: () => !isMini() && openDeadlineForm(),
+  i: () => !isMini() && weekSheet.show(),
   ',': () => !isMini() && openSettings(),
 };
 
@@ -85,7 +102,7 @@ function onKey(e) {
     if (closeTopmost()) e.preventDefault();
     return;
   }
-  if (typing(e.target) || settingsOpen() || !idlePrompt.hidden) return;
+  if (typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
   if (e.code === 'Space' && !pressable(e.target)) {
     e.preventDefault();
     togglePrimary();
@@ -111,6 +128,13 @@ function initIdlePrompt() {
   });
 }
 
+function onPhaseEnded() {
+  chime();
+  hero.classList.remove('landed');
+  void hero.offsetWidth;
+  hero.classList.add('landed');
+}
+
 async function boot() {
   initTimer();
   initTasks(() => { renderTasks(state.snap); renderTimer(state.snap, Date.now()); });
@@ -119,12 +143,14 @@ async function boot() {
   initSettings();
   initSound();
   initIdlePrompt();
+  initTips();
+  weekButton.addEventListener('click', weekSheet.show);
   document.addEventListener('keydown', onKey);
   $('#mini').addEventListener('dblclick', () => api.setMode('board'));
 
   apply(await api.snapshot());
   on('snapshot', apply);
-  on('phase-ended', chime);
+  on('phase-ended', onPhaseEnded);
   on('note-prompt', openNoteForm);
 }
 

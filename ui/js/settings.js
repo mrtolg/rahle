@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { $, h } from './dom.js';
+import { createSheet } from './sheet.js';
 import { state } from './state.js';
 
 const SOUNDS = [['off', 'Kapalı'], ['brown', 'Kahverengi gürültü'], ['pink', 'Pembe gürültü'], ['rain', 'Yağmur']];
@@ -14,6 +15,8 @@ const GROUPS = [
     { key: 'auto_advance', label: 'Sonraki faza kendiliğinden geç', type: 'check' },
   ]],
   ['Saat', [
+    { key: 'clock_face', label: 'Saat yüzü', type: 'select', options: [['plain', 'Yalın'], ['flip', 'Yaprak'], ['roll', 'Kayan'], ['words', 'Sözle']] },
+    { key: 'hero_timer', label: 'Seans sürerken kalan süreyi büyük göster', type: 'check' },
     { key: 'hour24', label: '24 saat biçimi', type: 'check' },
     { key: 'show_seconds', label: 'Saniyeyi göster', type: 'check' },
     { key: 'day_start_hour', label: 'Gün çizgisi başlangıcı (saat)', type: 'number', min: 0, max: 22 },
@@ -36,10 +39,8 @@ const GROUPS = [
   ]],
 ];
 
-const sheet = $('#sheet');
-const board = $('#board');
+const sheet = createSheet($('#sheet'));
 const controls = new Map();
-let opener = null;
 
 function update(key, value) {
   const next = { ...state.snap.settings, [key]: value };
@@ -57,7 +58,7 @@ function control(field) {
     return el;
   }
   if (field.type === 'check') {
-    const el = h('input', { ...common, type: 'checkbox' });
+    const el = h('input', { ...common, type: 'checkbox', role: 'switch' });
     el.addEventListener('change', () => update(field.key, el.checked));
     return el;
   }
@@ -83,23 +84,9 @@ export function syncSettings(settings, force = false) {
   }
 }
 
-export const settingsOpen = () => !sheet.hidden;
-
 export function openSettings() {
-  if (!sheet.hidden) return;
-  opener = document.activeElement;
-  sheet.hidden = false;
-  board.inert = true;
   syncSettings(state.snap.settings, true);
-  sheet.querySelector('select, input')?.focus();
-}
-
-export function closeSettings() {
-  if (sheet.hidden) return false;
-  sheet.hidden = true;
-  board.inert = false;
-  opener?.focus?.();
-  return true;
+  sheet.show();
 }
 
 export function initSettings() {
@@ -113,5 +100,4 @@ export function initSettings() {
     body.append(h('fieldset', {}, h('legend', { text: name }), rows));
   }
   $('#btn-settings').addEventListener('click', openSettings);
-  $('#sheet-close').addEventListener('click', closeSettings);
 }

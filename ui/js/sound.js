@@ -4,6 +4,7 @@ import { state } from './state.js';
 
 const kind = $('#snd-kind');
 const volume = $('#snd-vol');
+const volumeWrap = $('#snd-vol-wrap');
 let audio = null;
 let applied = {};
 
@@ -28,6 +29,7 @@ export function syncSound() {
   const { settings } = state.snap;
   if (document.activeElement !== kind) kind.value = settings.sound;
   if (document.activeElement !== volume) volume.value = settings.volume;
+  volumeWrap.hidden = settings.sound === 'off';
   apply();
 }
 

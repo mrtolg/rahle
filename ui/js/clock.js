@@ -1,19 +1,40 @@
 import { $, setText } from './dom.js';
+import { createFace } from './faces.js';
 import { clockParts, dateLine } from './format.js';
+import { heroShowsTimer, readTimer } from './timer.js';
+import { elapsedWords, remainingWords, timeWords } from './words.js';
 
-const clock = $('#clock');
-const hm = $('#clk-hm');
-const sec = $('#clk-s');
-const suffix = $('#clk-ap');
+const mount = $('#face');
+const suffix = $('#face-suffix');
+const spoken = $('#face-sr');
 const date = $('#date');
+const topTime = $('#top-time');
 
-export function renderClock(now, settings) {
+let face = null;
+let faceKind = '';
+
+/** Draws the large readout: the time of day, or the timer while a phase is under way. */
+export function renderClock(now, snap) {
+  const { settings } = snap;
   const parts = clockParts(now, { hour24: settings.hour24, seconds: settings.show_seconds });
-  setText(hm, parts.hm);
-  setText(sec, parts.sec);
-  setText(suffix, parts.suffix);
-  clock.classList.toggle('has-seconds', parts.sec !== '');
+  const timer = heroShowsTimer(snap) ? readTimer(snap, now.getTime()) : null;
+
+  if (settings.clock_face !== faceKind) {
+    faceKind = settings.clock_face;
+    face = createFace(faceKind, mount);
+  }
+
+  if (timer) {
+    face.render({ text: timer.text, lines: timer.flow ? elapsedWords(timer.ms) : remainingWords(timer.ms) });
+  } else {
+    face.render({ text: parts.hm + parts.sec, lines: timeWords(now) });
+  }
+
+  setText(suffix, timer || faceKind === 'words' ? '' : parts.suffix);
+  setText(spoken, timer ? `Kalan süre ${timer.text}` : `Saat ${parts.hm}`);
   setText(date, dateLine(now));
+  topTime.hidden = !timer;
+  setText(topTime, parts.hm);
 }
 
 /**
