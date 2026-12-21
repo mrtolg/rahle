@@ -29,7 +29,7 @@ Everything is stored on the computer, in `%APPDATA%\app.rahle.clock` on Windows 
 
 ## Install
 
-The Windows installer (`.exe`) and the Mac disk image (`.dmg`) are on the [download page](https://mrtolg.github.io/rahle/). They are built by the [Build installers](.github/workflows/build.yml) workflow, which runs on a version tag such as `v0.1.0` and drafts a release with both files.
+The Windows installer (`.exe`) and the Mac disk image (`.dmg`) are on the [download page](https://mrtolg.github.io/rahle/) and under [Releases](https://github.com/mrtolg/rahle/releases/latest). They are built by the [Build installers](.github/workflows/build.yml) workflow, which runs on a version tag such as `v0.1.0` and drafts a release with both files.
 
 Windows needs the WebView2 runtime. Windows 11 has it, and the installer fetches it on Windows 10 if it is missing.
 
