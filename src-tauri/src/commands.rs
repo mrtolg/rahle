@@ -121,7 +121,13 @@ pub fn deadline_add(app: AppHandle, title: String, at_ms: Ms, target_hours: Opti
     let target_hours = target_hours.filter(|h| h.is_finite() && *h > 0.0 && *h <= 2000.0);
     mutate(&app, |core, now| {
         let id = core.data.fresh_id();
-        core.data.deadlines.push(Deadline { id, title, at_ms, target_hours, created_at_ms: now });
+        core.data.deadlines.push(Deadline {
+            id,
+            title,
+            at_ms,
+            target_hours,
+            created_at_ms: now,
+        });
         core.data.deadlines.sort_by_key(|d| d.at_ms);
     });
 }
@@ -136,7 +142,11 @@ pub fn note_add(app: AppHandle, text: String) {
     let Some(text) = clean(&text) else { return };
     mutate(&app, |core, now| {
         let id = core.data.fresh_id();
-        core.data.notes.push(Note { id, text, at_ms: now });
+        core.data.notes.push(Note {
+            id,
+            text,
+            at_ms: now,
+        });
         let excess = core.data.notes.len().saturating_sub(MAX_NOTES);
         core.data.notes.drain(..excess);
     });
@@ -159,15 +169,8 @@ pub fn notify_test(app: AppHandle) -> bool {
 }
 
 #[tauri::command]
-pub fn settings_update(app: AppHandle, mut settings: Settings) {
-    settings.focus_min = settings.focus_min.clamp(1, 180);
-    settings.short_break_min = settings.short_break_min.clamp(1, 60);
-    settings.long_break_min = settings.long_break_min.clamp(1, 120);
-    settings.long_every = settings.long_every.clamp(1, 12);
-    settings.idle_minutes = settings.idle_minutes.clamp(1, 120);
-    settings.volume = if settings.volume.is_finite() { settings.volume.clamp(0.0, 1.0) } else { 0.0 };
-    settings.day_start_hour = settings.day_start_hour.min(23);
-    settings.day_end_hour = settings.day_end_hour.clamp(settings.day_start_hour + 1, 24);
+pub fn settings_update(app: AppHandle, settings: Settings) {
+    let mut settings = settings.sanitized();
 
     let autostart_changed = mutate(&app, |core, _| {
         // The window mode only changes through `set_mode`, which also moves the window.
@@ -181,7 +184,11 @@ pub fn settings_update(app: AppHandle, mut settings: Settings) {
 
     if autostart_changed {
         let launcher = app.autolaunch();
-        let result = if settings.autostart { launcher.enable() } else { launcher.disable() };
+        let result = if settings.autostart {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
         if let Err(e) = result {
             eprintln!("could not change autostart: {e}");
         }
@@ -206,7 +213,9 @@ pub fn set_mode(app: AppHandle, mode: WindowMode) {
 pub fn toggle_fullscreen(app: AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let mode = shared.core.lock().unwrap().data.settings.window_mode;
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
     if mode == WindowMode::Board {
         let fullscreen = win.is_fullscreen().unwrap_or(false);
         if let Err(e) = win.set_fullscreen(!fullscreen) {
@@ -216,7 +225,9 @@ pub fn toggle_fullscreen(app: AppHandle) {
 }
 
 pub fn switch_mode(app: &AppHandle, mode: WindowMode) {
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
     let shared = app.state::<Arc<Shared>>();
     let (current, dir) = {
         let core = shared.core.lock().unwrap();
@@ -236,7 +247,9 @@ pub fn switch_mode(app: &AppHandle, mode: WindowMode) {
 }
 
 pub fn save_geometry(app: &AppHandle) {
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
     let shared = app.state::<Arc<Shared>>();
     let (mode, dir) = {
         let core = shared.core.lock().unwrap();

@@ -67,6 +67,26 @@ impl Timer {
         events
     }
 
+    /// Pauses as of `idle_since`, the moment input stopped, so that time away
+    /// from the desk isn't logged as study.
+    pub fn pause_since(&mut self, idle_since: Ms, now: Ms) -> Vec<TimerEvent> {
+        let at = match self.state.segment_started_at_ms {
+            // Not `clamp`: it panics when the clock was set back and `start` is after `now`.
+            Some(start) => idle_since.max(start).min(now),
+            None => now,
+        };
+        self.pause(at)
+    }
+
+    /// What the one start/pause control does: start when idle, otherwise pause or resume.
+    pub fn toggle(&mut self, now: Ms, cfg: &Settings) -> Vec<TimerEvent> {
+        match self.state.status {
+            Status::Idle => self.start(now, cfg, self.state.task_id),
+            Status::Running => self.pause(now),
+            Status::Paused => self.resume(now),
+        }
+    }
+
     pub fn resume(&mut self, now: Ms) -> Vec<TimerEvent> {
         if self.state.status != Status::Paused {
             return Vec::new();
@@ -678,5 +698,55 @@ mod tests {
             }]
         );
         assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+    }
+
+    fn spans(events: &[TimerEvent]) -> Vec<(Ms, Ms)> {
+        sessions(events)
+            .iter()
+            .map(|s| (s.start_ms, s.end_ms))
+            .collect()
+    }
+
+    #[test]
+    fn pause_since_survives_a_clock_that_was_set_back() {
+        let mut t = Timer::default();
+        t.start(10 * M, &cfg(), None);
+        assert!(spans(&t.pause_since(4 * M, 5 * M)).is_empty());
+        assert_eq!(t.state().status, Status::Paused);
+    }
+
+    #[test]
+    fn toggle_starts_pauses_and_resumes() {
+        let mut t = Timer::default();
+        t.toggle(0, &cfg());
+        assert_eq!(t.state().status, Status::Running);
+        t.toggle(M, &cfg());
+        assert_eq!(t.state().status, Status::Paused);
+        t.toggle(2 * M, &cfg());
+        assert_eq!(t.state().status, Status::Running);
+        assert_eq!(t.state().ends_at_ms, Some(26 * M));
+    }
+
+    #[test]
+    fn pause_since_ends_the_session_when_input_stopped() {
+        let mut t = Timer::default();
+        t.start(0, &cfg(), None);
+        let events = t.pause_since(5 * M, 15 * M);
+        assert_eq!(spans(&events), vec![(0, 5 * M)]);
+        assert_eq!(t.state().status, Status::Paused);
+    }
+
+    #[test]
+    fn pause_since_never_reaches_before_the_stretch_or_past_now() {
+        let mut t = Timer::default();
+        t.start(0, &cfg(), None);
+        t.pause(2 * M);
+        t.resume(10 * M);
+        // Input stopped before this stretch began: nothing of it counts.
+        assert!(spans(&t.pause_since(5 * M, 20 * M)).is_empty());
+
+        let mut t = Timer::default();
+        t.start(0, &cfg(), None);
+        assert_eq!(spans(&t.pause_since(30 * M, 3 * M)), vec![(0, 3 * M)]);
     }
 }

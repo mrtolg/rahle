@@ -20,7 +20,9 @@ pub fn build(app: &App) -> tauri::Result<()> {
         ],
     )?;
 
-    let mut tray = TrayIconBuilder::with_id("main").tooltip("Rahle").menu(&menu);
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("Rahle")
+        .menu(&menu);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

@@ -206,6 +206,26 @@ pub struct Settings {
     pub setup_done: bool,
 }
 
+impl Settings {
+    /// Pulls every number into the range the app can work with. Settings come
+    /// from the UI and from files on disk, so neither is trusted.
+    pub fn sanitized(mut self) -> Self {
+        self.focus_min = self.focus_min.clamp(1, 180);
+        self.short_break_min = self.short_break_min.clamp(1, 60);
+        self.long_break_min = self.long_break_min.clamp(1, 120);
+        self.long_every = self.long_every.clamp(1, 12);
+        self.idle_minutes = self.idle_minutes.clamp(1, 120);
+        self.volume = if self.volume.is_finite() {
+            self.volume.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.day_start_hour = self.day_start_hour.min(23);
+        self.day_end_hour = self.day_end_hour.clamp(self.day_start_hour + 1, 24);
+        self
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -245,6 +265,8 @@ impl Default for Settings {
 pub struct Span {
     pub start_ms: Ms,
     pub end_ms: Ms,
+    /// The task the time was spent on, so the day line can name it.
+    pub task_id: Option<Id>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -313,4 +335,93 @@ pub struct Snapshot {
     pub best_hours: Option<BestHours>,
     pub now_ms: Ms,
     pub utc_offset_min: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitized_keeps_valid_settings_as_they_are() {
+        let settings = Settings::default();
+        assert_eq!(settings.clone().sanitized(), settings);
+    }
+
+    #[test]
+    fn sanitized_pulls_durations_into_range() {
+        let s = Settings {
+            focus_min: 0,
+            short_break_min: 500,
+            long_break_min: 0,
+            long_every: 99,
+            idle_minutes: 0,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert_eq!(
+            (s.focus_min, s.short_break_min, s.long_break_min),
+            (1, 60, 1)
+        );
+        assert_eq!((s.long_every, s.idle_minutes), (12, 1));
+    }
+
+    #[test]
+    fn sanitized_keeps_the_day_line_at_least_an_hour_long() {
+        let s = Settings {
+            day_start_hour: 30,
+            day_end_hour: 2,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert_eq!((s.day_start_hour, s.day_end_hour), (23, 24));
+        let s = Settings {
+            day_start_hour: 9,
+            day_end_hour: 9,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert_eq!((s.day_start_hour, s.day_end_hour), (9, 10));
+    }
+
+    #[test]
+    fn sanitized_volume_stays_between_zero_and_one() {
+        assert_eq!(
+            Settings {
+                volume: 7.0,
+                ..Settings::default()
+            }
+            .sanitized()
+            .volume,
+            1.0
+        );
+        assert_eq!(
+            Settings {
+                volume: -1.0,
+                ..Settings::default()
+            }
+            .sanitized()
+            .volume,
+            0.0
+        );
+        assert_eq!(
+            Settings {
+                volume: f64::NAN,
+                ..Settings::default()
+            }
+            .sanitized()
+            .volume,
+            0.0
+        );
+    }
+
+    #[test]
+    fn settings_from_an_older_file_get_defaults_for_new_fields() {
+        let old: Settings =
+            serde_json::from_str(r#"{ "focus_min": 40, "hour24": false }"#).unwrap();
+        assert_eq!(old.focus_min, 40);
+        assert!(!old.hour24);
+        assert!(!old.setup_done);
+        assert_eq!(old.theme, Theme::System);
+        assert_eq!(old.day_end_hour, 24);
+    }
 }

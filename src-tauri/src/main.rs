@@ -35,7 +35,10 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(shortcuts)
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
@@ -59,7 +62,11 @@ fn main() {
             commands::toggle_fullscreen,
         ])
         .setup(move |app| {
-            let dir = app.path().app_data_dir()?;
+            // The end-to-end tests point this at a scratch folder so they never touch real data.
+            let dir = match std::env::var_os("RAHLE_DATA_DIR") {
+                Some(dir) => dir.into(),
+                None => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&dir)?;
             let core = Core::load(dir.clone());
             let mode = core.data.settings.window_mode;

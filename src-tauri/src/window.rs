@@ -47,7 +47,9 @@ impl Geometry {
 
     /// Records where the window currently is, for the mode it is in.
     pub fn capture(&mut self, win: &WebviewWindow, mode: WindowMode) {
-        let Ok(pos) = win.outer_position() else { return };
+        let Ok(pos) = win.outer_position() else {
+            return;
+        };
         match mode {
             WindowMode::Mini => self.mini = Some((pos.x, pos.y)),
             WindowMode::Board => {
@@ -57,7 +59,12 @@ impl Geometry {
                 // windowed bounds from before instead.
                 if !fullscreen && !win.is_minimized().unwrap_or(false) {
                     if let Ok(size) = win.inner_size() {
-                        self.board = Some(Rect { x: pos.x, y: pos.y, w: size.width, h: size.height });
+                        self.board = Some(Rect {
+                            x: pos.x,
+                            y: pos.y,
+                            w: size.width,
+                            h: size.height,
+                        });
                     }
                 }
             }
@@ -130,7 +137,10 @@ impl Geometry {
         let pos = self.mini.or_else(|| {
             let m = monitor?;
             let scale = m.scale_factor();
-            let (w, h) = ((MINI_SIZE.width * scale) as i32, (MINI_SIZE.height * scale) as i32);
+            let (w, h) = (
+                (MINI_SIZE.width * scale) as i32,
+                (MINI_SIZE.height * scale) as i32,
+            );
             Some((
                 m.position().x + m.size().width as i32 - w - MINI_MARGIN,
                 m.position().y + m.size().height as i32 - h - MINI_MARGIN * 3,

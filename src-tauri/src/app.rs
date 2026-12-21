@@ -45,7 +45,10 @@ impl Core {
     pub fn load(dir: PathBuf) -> Self {
         let loaded = store::load_state(&dir);
         if let Some(backup) = &loaded.recovered_from {
-            eprintln!("state.json was unreadable; kept a copy at {}", backup.display());
+            eprintln!(
+                "state.json was unreadable; kept a copy at {}",
+                backup.display()
+            );
         }
         let mut data = loaded.state;
 
@@ -137,24 +140,16 @@ impl Core {
     }
 
     pub fn toggle(&mut self, now: Ms) -> Vec<TimerEvent> {
-        match self.timer.state().status {
-            Status::Idle => {
-                let task = self.timer.state().task_id;
-                self.timer.start(now, &self.data.settings, task)
-            }
-            Status::Running => self.timer.pause(now),
-            Status::Paused => self.timer.resume(now),
-        }
+        self.timer.toggle(now, &self.data.settings)
     }
 
     /// Pauses at the moment input stopped, so idle time isn't logged as study.
     pub fn pause_at_idle_start(&mut self, now: Ms) -> Vec<TimerEvent> {
-        let state = self.timer.state();
-        let at = match state.segment_started_at_ms {
-            Some(start) if self.idle_prompted => self.idle_since_ms.clamp(start, now),
-            _ => now,
-        };
-        self.timer.pause(at)
+        if self.idle_prompted {
+            self.timer.pause_since(self.idle_since_ms, now)
+        } else {
+            self.timer.pause(now)
+        }
     }
 
     fn focus_running(&self) -> bool {

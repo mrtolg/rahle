@@ -62,6 +62,7 @@ pub fn load_state(dir: &Path) -> Loaded {
     match serde_json::from_str::<Persisted>(&text) {
         Ok(mut state) => {
             state.version = state.version.max(VERSION);
+            state.settings = state.settings.sanitized();
             Loaded {
                 state,
                 recovered_from: None,
@@ -243,6 +244,20 @@ mod tests {
             Settings::default().short_break_min
         );
         assert!(s.tasks.is_empty());
+    }
+
+    #[test]
+    fn out_of_range_settings_in_the_file_are_pulled_back() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("state.json"),
+            r#"{"settings":{"volume":9.0,"day_start_hour":8,"day_end_hour":3,"idle_minutes":0}}"#,
+        )
+        .unwrap();
+        let s = load_state(dir.path()).state.settings;
+        assert_eq!(s.volume, 1.0);
+        assert_eq!((s.day_start_hour, s.day_end_hour), (8, 9));
+        assert_eq!(s.idle_minutes, 1);
     }
 
     #[test]

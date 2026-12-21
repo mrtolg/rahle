@@ -29,7 +29,11 @@ pub fn day_start_ms(day: i64, offset_min: i32) -> Ms {
 fn clip(s: &Session, from: Ms, to: Ms) -> Option<Span> {
     let start_ms = s.start_ms.max(from);
     let end_ms = s.end_ms.min(to);
-    (end_ms > start_ms).then_some(Span { start_ms, end_ms })
+    (end_ms > start_ms).then_some(Span {
+        start_ms,
+        end_ms,
+        task_id: s.task_id,
+    })
 }
 
 fn clipped_to_day(s: &Session, day: i64, offset_min: i32) -> Option<Span> {
@@ -277,7 +281,8 @@ mod tests {
             d0.spans,
             vec![Span {
                 start_ms: 22 * H,
-                end_ms: D
+                end_ms: D,
+                task_id: None,
             }]
         );
         assert_eq!(d1.focus_ms, 2 * H);
@@ -285,7 +290,8 @@ mod tests {
             d1.spans,
             vec![Span {
                 start_ms: D,
-                end_ms: 26 * H
+                end_ms: 26 * H,
+                task_id: None,
             }]
         );
         assert_eq!(day_stats(&s, 2, 0).focus_ms, 0);
@@ -309,6 +315,20 @@ mod tests {
         let st = day_stats(&s, 0, 0);
         assert_eq!(st.spans[0].start_ms, H);
         assert_eq!(st.focus_ms, 2 * H);
+    }
+
+    #[test]
+    fn spans_carry_the_task_they_were_spent_on() {
+        let s = [
+            Session {
+                task_id: Some(7),
+                ..sess(H, 2 * H, None)
+            },
+            sess(3 * H, 4 * H, None),
+        ];
+        let st = day_stats(&s, 0, 0);
+        assert_eq!(st.spans[0].task_id, Some(7));
+        assert_eq!(st.spans[1].task_id, None);
     }
 
     #[test]
