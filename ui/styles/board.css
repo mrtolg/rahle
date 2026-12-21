@@ -22,6 +22,7 @@ body {
   cursor: default;
 }
 input { user-select: text; }
+input[type="number"]::-webkit-inner-spin-button { appearance: none; }
 
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }

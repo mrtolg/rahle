@@ -33,9 +33,13 @@ export function syncSound() {
   apply();
 }
 
-export function chime() {
-  if (state.snap?.settings.chime) use('chime');
+/** Plays one of the timer's cues: 'end', 'pause', 'resume' or 'reset'. */
+export function chime(name = 'end') {
+  if (state.snap?.settings.chime) use('chime', name);
 }
+
+/** Lets the setup play the phase-end cue even while the setting is off. */
+export const previewChime = () => use('chime', 'end');
 
 export function initSound() {
   import('./audio/engine.js')

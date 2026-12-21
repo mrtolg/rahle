@@ -1,5 +1,6 @@
 import { api, on } from './api.js';
 import { createTicker, renderClock } from './clock.js';
+import { cueFor } from './cue.js';
 import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } from './deadlines.js';
 import { renderDayline } from './dayline.js';
 import { $, setText } from './dom.js';
@@ -7,6 +8,7 @@ import { FACES } from './faces.js';
 import { durationText } from './format.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
 import { initSettings, openSettings, syncSettings } from './settings.js';
+import { initSetup, setupOpen, syncSetup, tickSetup } from './setup.js';
 import { closeSheet, createSheet, sheetOpen } from './sheet.js';
 import { chime, initSound, syncSound } from './sound.js';
 import { state } from './state.js';
@@ -71,6 +73,7 @@ function tick(date, force) {
   if (!snap) return;
   const now = date.getTime();
   renderClock(date, snap);
+  tickSetup(date);
   renderTimer(snap, now);
   renderStats(snap, now);
   const today = snap.today.focus_ms + liveFocusMs(snap, now);
@@ -86,8 +89,14 @@ function tick(date, force) {
 
 const ticker = createTicker(tick, () => state.snap?.settings.show_seconds || state.snap?.timer.status === 'running');
 
+// Set by `phase-ended`, which always arrives just before the snapshot it belongs to.
+let phaseEnded = false;
+
 function apply(snap) {
+  const cue = cueFor(state.snap?.timer, snap.timer, phaseEnded);
+  phaseEnded = false;
   state.snap = snap;
+  if (cue) chime(cue);
   const { timer, settings } = snap;
   if (timer.status !== 'idle' && timer.phase === 'focus') state.selectedTaskId = timer.task_id;
   root.dataset.mode = settings.window_mode;
@@ -99,6 +108,7 @@ function apply(snap) {
   renderNotes(snap);
   renderSubjects(snap);
   syncSettings(settings);
+  syncSetup(snap);
   syncSound();
   ticker.kick();
 }
@@ -131,7 +141,7 @@ const SHORTCUTS = {
 };
 
 function onKey(e) {
-  if (e.ctrlKey || e.altKey || e.metaKey || !state.snap) return;
+  if (e.ctrlKey || e.altKey || e.metaKey || !state.snap || setupOpen()) return;
   if (e.key === 'Escape') {
     // An open menu or calendar closes by itself; leave what is under it alone.
     if (document.querySelector(':popover-open, select:open')) return;
@@ -165,6 +175,7 @@ function initIdlePrompt() {
 }
 
 function onPhaseEnded() {
+  phaseEnded = true;
   chime();
   hero.classList.remove('landed');
   void hero.offsetWidth;
@@ -177,6 +188,7 @@ async function boot() {
   initDeadlines();
   initNotes();
   initSettings();
+  initSetup();
   initSound();
   initIdlePrompt();
   initTips();

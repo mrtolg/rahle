@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles/board.css">
   <link rel="stylesheet" href="styles/faces.css">
   <link rel="stylesheet" href="styles/viz.css">
+  <link rel="stylesheet" href="styles/setup.css">
   <link rel="stylesheet" href="styles/mini.css">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -166,7 +167,24 @@
         <div><dt>Her yerden park notu</dt><dd><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd></dd></div>
       </dl>
     </section>
+    <button id="btn-setup" class="text sheet-action" type="button">Kurulumu yeniden aç</button>
     <p class="sheet-note">Rahle internete bağlanmaz. Görevlerin ve çalışma geçmişin yalnızca bu bilgisayarda durur. Boşta algılama yalnızca son tuş ya da fare hareketinin zamanına bakar, ne yazdığına bakmaz.</p>
   </aside>
+
+  <section id="setup" class="setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" tabindex="-1" hidden>
+    <button id="setup-skip" class="text" type="button">Şimdilik geç</button>
+    <div class="setup-body">
+      <div class="setup-preview" aria-hidden="true"><div id="setup-face"></div></div>
+      <h2 id="setup-title"></h2>
+      <p id="setup-hint" class="setup-hint"></p>
+      <div id="setup-fields" class="setup-fields"></div>
+      <div class="setup-nav">
+        <ol id="setup-dots" class="setup-dots" aria-hidden="true"></ol>
+        <span id="setup-count" class="sr" aria-live="polite"></span>
+        <button id="setup-back" class="text" type="button">Geri</button>
+        <button id="setup-next" class="key" type="button">Devam</button>
+      </div>
+    </div>
+  </section>
 </body>
 </html>

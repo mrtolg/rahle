@@ -29,6 +29,7 @@ export const api = {
   noteAdd: (text) => call('note_add', { text }),
   notesClear: () => call('notes_clear'),
   settingsUpdate: (settings) => call('settings_update', { settings }),
+  notifyTest: () => call('notify_test'),
   setMode: (mode) => call('set_mode', { mode }),
   toggleFullscreen: () => call('toggle_fullscreen'),
   idleAnswer: (stillWorking) => call('idle_answer', { stillWorking }),

@@ -1,0 +1,105 @@
+/* First-run setup: one column over the whole window, the board waits underneath. */
+.setup {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow-y: auto;
+  /* Anchored to the top so the readout and the buttons stay put from step to step. */
+  padding: clamp(3.5rem, 15vh, 12rem) 1.5rem 2rem;
+  background: var(--bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+  transition: opacity 360ms, display 360ms allow-discrete;
+}
+/* Only leaving is animated; on first launch the setup must be there before the board shows. */
+.setup[hidden] { display: none !important; opacity: 0; }
+.setup:focus { outline: 0; }
+html[data-mode="mini"] .setup { display: none; }
+
+#setup-skip { position: absolute; top: 1rem; right: 1.25rem; }
+
+.setup-body { width: min(31rem, 100%); margin: 0 auto; }
+
+.setup-preview { display: grid; place-items: center; height: 7.5rem; margin-bottom: 1.5rem; }
+.setup .face { font-size: 5.25rem; }
+.setup .face-flip { font-size: 4.4rem; }
+.setup .face-words { font-size: 1.75rem; }
+
+.setup h2 { font: 600 1.7rem / 1.2 var(--font-display); letter-spacing: -0.01em; }
+.setup-hint { margin: 0.4rem 0 1.4rem; color: var(--muted); text-wrap: pretty; }
+
+/* Tall enough for the longest step, so only typing your own timings moves the buttons. */
+.setup-fields { min-height: 18.4rem; animation: step-in 260ms var(--ease-out); }
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(0.3rem); }
+}
+.setup-fields .field:first-child { border-top: 0; }
+.setup-fields .field:last-child { border-bottom: 1px solid var(--line); }
+
+/* Segmented control */
+.segmented { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--field); }
+.seg {
+  min-height: 28px;
+  padding: 0.2rem 0.8rem;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background-color 160ms, color 160ms;
+}
+.seg:hover { color: var(--fg); }
+.seg[aria-checked="true"] { background: color-mix(in oklab, var(--fg) 16%, transparent); color: var(--fg); font-weight: 500; }
+
+/* A list of choices, one per row, with a radio mark in the accent colour */
+.field-list { display: block; }
+.choices { display: grid; }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.6rem;
+  padding: 0.2rem 0.5rem 0.2rem 0.25rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  transition: background-color 120ms;
+}
+.choice:first-child { border-top: 0; }
+.choice:hover { background: var(--hover); }
+.choice::before {
+  content: "";
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--track);
+  transition: box-shadow 180ms var(--ease-out);
+}
+.choice[aria-checked="true"]::before { box-shadow: inset 0 0 0 0.34rem var(--focus); }
+.choice-name { flex: 1; }
+.choice[aria-checked="true"] .choice-name { font-weight: 600; }
+.choice-note { color: var(--muted); font-size: var(--small); text-align: right; }
+
+.setup-nav { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.75rem; }
+.setup-dots { display: flex; gap: 0.4rem; flex: 1; }
+.setup-dots li { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--track); opacity: 0.45; transition: opacity 200ms, background-color 200ms; }
+.setup-dots li.on { background: var(--fg); opacity: 1; }
+#setup-next { min-width: 6.5rem; justify-content: center; background: var(--focus); color: var(--bg); font-weight: 600; }
+#setup-next:hover { background: color-mix(in oklab, var(--focus) 88%, var(--fg)); }
+
+.sheet-action { margin: 0 0 1.25rem -0.7rem; }
+
+@media (max-height: 760px) {
+  .setup { padding-top: 3rem; }
+  .setup-preview { height: 5rem; margin-bottom: 1rem; }
+  .setup .face { font-size: 3.6rem; }
+  .setup .face-flip { font-size: 3rem; }
+  .setup .face-words { font-size: 1.3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup, .seg, .choice::before { transition: none; }
+  .setup-fields { animation: none; }
+}

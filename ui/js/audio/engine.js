@@ -8,6 +8,16 @@ const DROP_TICK_MS = 300;
 const DROPS_PER_SECOND = 6;
 const CHIME_PEAK = 0.075;
 const CHIME_DECAY = 1.2;
+const E5 = 659.26, A5 = 880, CS6 = 1108.73, E6 = 1318.51;
+// Each cue is a few notes of the same bell: [frequency, delay in s, level].
+// A phase ends on a rising fifth; pausing answers with the same fifth falling,
+// resuming lifts it back, and a reset runs down the whole chord.
+const CUES = {
+  end: { decay: CHIME_DECAY, notes: [[A5, 0, 1], [E6, 0.17, 0.8]] },
+  pause: { decay: 0.7, notes: [[E6, 0, 0.6], [A5, 0.13, 0.7]] },
+  resume: { decay: 0.7, notes: [[A5, 0, 0.6], [CS6, 0.13, 0.6]] },
+  reset: { decay: 0.8, notes: [[E6, 0, 0.55], [CS6, 0.1, 0.55], [A5, 0.2, 0.6], [E5, 0.3, 0.65]] },
+};
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -264,19 +274,22 @@ export function createAmbience() {
     ramp(g.duck.gain, ducked ? DUCK_LEVEL : 1, FADE, ctx.currentTime);
   }
 
-  function chime() {
-    if (stopped) return;
+  function chime(name = 'end') {
+    const cue = CUES[name];
+    if (stopped || !cue) return;
     const c = ensureContext();
     if (!c) return;
     const asked = performance.now();
     const play = () => {
       // A resume that waited for a gesture must not ring minutes late.
       if (c !== ctx || stopped || performance.now() - asked > 1500) return;
-      ring(c);
-      chimeBusyUntil = performance.now() + (CHIME_DECAY + 0.4) * 1000;
+      const t0 = c.currentTime + 0.02;
+      for (const [freq, delay, level] of cue.notes) bell(c, freq, t0 + delay, CHIME_PEAK * level, cue.decay);
+      // Never shorten a wait that a longer cue has already asked for.
+      chimeBusyUntil = Math.max(chimeBusyUntil, performance.now() + (cue.decay + 0.8) * 1000);
       if (kind === 'off') {
         clearTimeout(idleTimer);
-        idleTimer = setTimeout(maybeSuspend, (CHIME_DECAY + 0.45) * 1000);
+        idleTimer = setTimeout(maybeSuspend, chimeBusyUntil - performance.now() + 50);
       }
     };
     if (c.state === 'running') {
@@ -287,18 +300,12 @@ export function createAmbience() {
     }
   }
 
-  function ring(c) {
-    const t0 = c.currentTime + 0.02;
-    // A5 then E6, a fifth apart; the triangle octave adds a little bell color.
-    bell(c, 880, t0, CHIME_PEAK);
-    bell(c, 1318.5, t0 + 0.17, CHIME_PEAK * 0.8);
-  }
-
-  function bell(c, freq, t, peak) {
+  // A sine with a quiet triangle an octave up, which adds a little bell color.
+  function bell(c, freq, t, peak, decay) {
     const env = c.createGain();
     env.gain.setValueAtTime(0.0001, t);
     env.gain.exponentialRampToValueAtTime(peak, t + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + CHIME_DECAY);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + decay);
     env.connect(g.master);
     for (const [type, mult, level] of [['sine', 1, 1], ['triangle', 2, 0.18]]) {
       const osc = c.createOscillator();
@@ -307,10 +314,10 @@ export function createAmbience() {
       osc.frequency.value = freq * mult;
       osc.connect(amp).connect(env);
       osc.start(t);
-      osc.stop(t + CHIME_DECAY + 0.05);
+      osc.stop(t + decay + 0.05);
       osc.onended = () => amp.disconnect();
     }
-    setTimeout(() => env.disconnect(), (CHIME_DECAY + 0.3) * 1000 + (t - c.currentTime) * 1000);
+    setTimeout(() => env.disconnect(), (decay + 0.3) * 1000 + (t - c.currentTime) * 1000);
   }
 
   function stop() {

@@ -9,6 +9,8 @@ const DEFAULTS = {
   duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
   night_dim: true, break_scene: false, best_hours: false, autostart: false,
   window_mode: 'board', day_start_hour: 0, day_end_hour: 24,
+  // Open the page with ?setup to see the first-run setup.
+  setup_done: !new URLSearchParams(location.search).has('setup'),
 };
 
 const freshTimer = () => ({
@@ -178,6 +180,7 @@ export function createMock() {
     note_add: ({ text }) => { s.notes.push({ id: seq++, text, at_ms: Date.now() }); },
     notes_clear: () => { s.notes = []; },
     settings_update: ({ settings }) => { Object.assign(s.settings, settings); },
+    notify_test: () => true,
     set_mode: ({ mode }) => { s.settings.window_mode = mode; },
     idle_answer: () => {},
     toggle_fullscreen: () => {
