@@ -16,7 +16,7 @@ use app::{mutate, spawn_scheduler, Core, Shared};
 use window::Geometry;
 
 fn main() {
-    let toggle_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    let toggle_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyP);
     let note_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
 
     let shortcuts = tauri_plugin_global_shortcut::Builder::new()
