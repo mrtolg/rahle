@@ -8,7 +8,7 @@ Most of what can go wrong in Rahle is arithmetic on time: when a phase ends, whi
 | --- | --- | --- | --- |
 | Core unit tests | `crates/core/src/*.rs` | `cargo test -p rahle-core` | Timer phases, pause and resume, skipping, long breaks, flow mode, a phase that ended while the computer slept, a clock set backwards; day and week totals, sessions across midnight, streaks, exam pace; reading and writing state, a damaged file, an older file, out-of-range settings |
 | Contract tests | `crates/core/tests/contract.rs`, `ui/js/contract.test.js` | both commands on either side of this row | The default settings and every menu value agree between Rust and JavaScript, through the files in `contract/` |
-| UI unit tests | `ui/js/*.test.js` | `node --test "ui/js/*.test.js"` | Formatting of durations and dates, study plans, which sound a state change plays, how the timer is read, the day ruler's scale and labels, colour contrast of the theme tokens |
+| UI unit tests | `ui/js/*.test.js` | `node --test "ui/js/*.test.js"` | Formatting of durations and dates, study plans, which sound a state change plays, how the timer is read, the day ruler's ticks and labels, colour contrast of the theme tokens |
 | End-to-end smoke test | `tests/e2e/smoke.test.mjs` | `npm run test:e2e` | The debug build on a scratch data folder: first run opens the setup, skipping it is remembered, a task is added through the form, start, pause and reset, and data survives a restart |
 
 `npm test` runs the first three. CI runs all four on every push; the end-to-end test runs on the Windows job because it drives the window through WebView2's debugging port, which WKWebView on macOS does not have.

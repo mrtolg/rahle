@@ -1,6 +1,6 @@
 import { $, h, setText } from './dom.js';
 import { durationText, timeText } from './format.js';
-import { daySummary, layoutTicks, nextUp, rulerScale } from './ruler.js';
+import { daySummary, layoutTicks, nextUp } from './ruler.js';
 import { state } from './state.js';
 import { liveFocusMs } from './timing.js';
 
@@ -24,9 +24,9 @@ function place(el, left, width) {
   return el;
 }
 
-function buildTicks(scale, width) {
+function buildTicks(range, width) {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const { ticks, labels } = layoutTicks(scale, width, rem);
+  const { ticks, labels } = layoutTicks(range, width, rem);
   return [
     ...ticks.map((t) => place(h('span', { class: `rl-tick ${t.size}`, 'aria-hidden': 'true' }), t.left)),
     ...labels.map((l) => place(h('span', { class: `rl-hour ${l.kind} num`, 'aria-hidden': 'true', text: l.text }), l.left)),
@@ -50,9 +50,8 @@ export function renderDayline(snap, now) {
   if (live) spans.push([timer.segment_started_at_ms, now, timer.task_id]);
 
   const midnight = new Date(now).setHours(0, 0, 0, 0);
-  const scale = rulerScale({ midnight, startHour: settings.day_start_hour, endHour: settings.day_end_hour, now });
-  const start = scale.segments[0].start;
-  const end = scale.segments.at(-1).end;
+  const start = midnight + settings.day_start_hour * HOUR;
+  const end = midnight + settings.day_end_hour * HOUR;
   const exams = deadlines.filter((d) => d.at_ms >= midnight && d.at_ms < midnight + 24 * HOUR);
   const count = spans.length;
   const total = today.focus_ms + live;
@@ -70,14 +69,10 @@ export function renderDayline(snap, now) {
   if (nextKey === key) return;
   key = nextKey;
 
-  const { pos } = scale;
+  const pos = (ms) => (ms - start) / (end - start);
   const focused = track.contains(document.activeElement) ? document.activeElement.dataset.key : null;
 
   const marks = [];
-  if (scale.focus) {
-    const left = pos(scale.focus.start);
-    marks.push(place(h('span', { class: 'rl-focus', 'aria-hidden': 'true' }), left, pos(scale.focus.end) - left));
-  }
   if (now > start) marks.push(place(h('span', { class: 'rl-past', 'aria-hidden': 'true' }), 0, pos(Math.min(now, end))));
   spans.forEach(([from, to, taskId], i) => {
     const a = pos(Math.max(from, start));
@@ -104,7 +99,7 @@ export function renderDayline(snap, now) {
   if (now >= start && now <= end) marks.push(place(h('span', { class: 'rl-now', 'aria-hidden': 'true' }), pos(now)));
 
   track.setAttribute('aria-label', `${timeText(start)} ile ${end - midnight === 24 * HOUR ? '24:00' : timeText(end)} arası. ${daySummary(total, count)}`);
-  track.replaceChildren(h('span', { class: 'rl-edge', 'aria-hidden': 'true' }), ...buildTicks(scale, width), ...marks);
+  track.replaceChildren(h('span', { class: 'rl-edge', 'aria-hidden': 'true' }), ...buildTicks({ midnight, start, end }, width), ...marks);
   if (focused) track.querySelector(`[data-key="${focused}"]`)?.focus();
 }
 

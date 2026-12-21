@@ -8,7 +8,7 @@ First version, not yet released.
 - Focus timer with ready-made plans, custom lengths and a flow mode
 - Tasks with subjects, and focus time counted per task
 - Exam countdowns with a daily pace toward a target number of hours
-- Day ruler with the hours around now magnified
+- Day ruler with today's sessions, the running phase and exams
 - Brown noise, pink noise and rain
 - Parking notes, idle check, break scene
 - Mini always-on-top window, tray icon and global shortcuts

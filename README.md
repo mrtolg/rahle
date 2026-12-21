@@ -14,7 +14,7 @@ Rahle is a Tauri app: the timer, statistics and storage are plain Rust, and the 
 - Runs a focus timer. Pick a ready-made plan (25/5, 50/10, 90/20 or 15/3), set your own lengths, or use flow mode, which counts up and suggests a break a fifth as long as the time you worked. The timer stores end times, not a countdown, so it stays right when the computer sleeps.
 - Keeps today's tasks. Type `Türev alıştırmaları @Matematik` to give a task a subject; a session started on a task counts toward both.
 - Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today.
-- Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams. The two hours either side of now are magnified.
+- Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams.
 - Plays brown noise, pink noise or rain, generated in the app.
 - Takes a parking note when something crosses your mind mid-session, and lists the notes at the break.
 - Asks whether you are still working after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away.
