@@ -5,88 +5,194 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="description" content="Ders çalışırken yan monitörde açık duran bir saat. Mac ve Windows için indir.">
 <title>Rahle: ders çalışırken yan monitörde duran saat</title>
 <link rel="icon" href="icon.png">
 <style>
+  /* Colours are the app's own (ui/styles/tokens.css); --field stands in for its 9% fill. */
   :root {
     color-scheme: dark light;
-    --bg: #000; --fg: #ececea; --muted: #a3a29d; --line: #2a2b2d; --field: #17181a;
-    --accent: #e0a458; --on-accent: #17120a;
+    --bg: #000000; --fg: #f5f5f7; --muted: #a1a1a6; --line: #2c2c2e; --edge: #7c7c82;
+    --field: #1c1c1e; --field-hover: #2c2c2e;
+    --accent: #ffa733; --accent-hover: #ffb650; --on-accent: #000000;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: light) {
-    :root { --bg: #f4f4f6; --fg: #1d1d1f; --muted: #5f5f64; --line: #d9d9de; --field: #e9e9ed; --accent: #964800; --on-accent: #fff; }
+    :root {
+      --bg: #f5f5f7; --fg: #1d1d1f; --muted: #5c5c61; --line: #d2d2d7; --edge: #86868b;
+      --field: #e8e8ed; --field-hover: #dcdce1;
+      --accent: #9a4a00; --accent-hover: #864000; --on-accent: #f5f5f7;
+    }
   }
-  * { box-sizing: border-box; }
+  @media (prefers-contrast: more) {
+    :root { --muted: var(--fg); --line: var(--edge); }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--fg);
-    font: 1.0625rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font: 1.0625rem/1.5 var(--text);
     -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 46rem; margin: 0 auto; padding: clamp(2.5rem, 8vh, 5rem) 1.5rem 4rem; }
-  header { display: flex; align-items: center; gap: 1rem; }
-  header img { width: 3.5rem; height: 3.5rem; }
-  h1 { margin: 0; font-size: 2.5rem; line-height: 1.1; letter-spacing: -0.02em; }
-  .lead { margin: 1.25rem 0 0; font-size: 1.25rem; line-height: 1.45; max-width: 34rem; }
-  .downloads { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2rem 0 0.6rem; }
+  h1, h2, p, ol, ul, dl, dd, figure, pre { margin: 0; padding: 0; }
+  ol, ul { list-style: none; }
+  p, li { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+
+  main { padding: clamp(3rem, 8vw, 5.5rem) 1.25rem clamp(4rem, 9vw, 6rem); }
+  main > * { max-width: 40rem; margin-inline: auto; }
+
+  /* Hero */
+  .hero { text-align: center; }
+  .hero img { display: block; width: 5.5rem; height: 5.5rem; margin: 0 auto 1rem; }
+  h1 {
+    font: 700 clamp(2.75rem, 2rem + 3.6vw, 3.75rem)/1.05 var(--display);
+    letter-spacing: -0.022em;
+  }
+  .lead {
+    max-width: 33rem; margin: 1rem auto 0;
+    font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.375rem); line-height: 1.4;
+    text-wrap: balance;
+  }
+  .lead span { color: var(--muted); }
+
+  .downloads {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 16.5rem));
+    justify-content: center; gap: 1.5rem 1rem; margin-top: 2.25rem;
+  }
   .button {
-    display: inline-flex; flex-direction: column; padding: 0.7rem 1.3rem; border-radius: 12px;
-    background: var(--field); color: var(--fg); text-decoration: none; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 3.125rem; padding: 0.5rem 1.5rem; border-radius: 99px;
+    border: 1px solid transparent; background: var(--field); color: var(--fg);
+    font-weight: 600; line-height: 1.25; text-decoration: none;
   }
-  .button small { font-weight: 400; font-size: 0.875rem; color: var(--muted); }
   .button.primary { background: var(--accent); color: var(--on-accent); }
-  .button.primary small { color: inherit; opacity: 0.8; }
-  .button:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
-  .note { margin: 0; color: var(--muted); font-size: 0.9375rem; }
-  figure { margin: 2.75rem 0 0; }
-  figure img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
-  h2 { margin: 3rem 0 0.5rem; font-size: 1.375rem; letter-spacing: -0.01em; }
-  ol, ul { margin: 0.5rem 0 0; padding-left: 1.3rem; }
-  li { margin: 0.35rem 0; }
-  code {
-    font: 0.875rem/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace;
-    background: var(--field); padding: 0.15rem 0.4rem; border-radius: 6px;
+  @media (hover: hover) {
+    .button:hover { background: var(--field-hover); }
+    .button.primary:hover { background: var(--accent-hover); }
   }
-  pre { margin: 0.75rem 0 0; overflow-x: auto; }
-  pre code { display: block; padding: 0.75rem 1rem; border-radius: 10px; }
+  .meta, .version { color: var(--muted); font-size: 0.8125rem; line-height: 1.4; }
+  .meta { margin-top: 0.625rem; }
+  .meta span { display: block; color: var(--fg); }
+  .version { margin-top: 1.5rem; }
+
+  /* Screenshot */
+  main > figure { max-width: 65rem; margin-top: clamp(2.5rem, 7vw, 4.5rem); }
+  figure img {
+    display: block; width: 100%; height: auto;
+    border-radius: clamp(0.5rem, 1.6vw, 0.875rem); box-shadow: 0 0 0 1px var(--line);
+  }
+
+  /* Sections */
+  section { margin-top: clamp(3.5rem, 8vw, 5rem); }
+  h2 { font: 600 1.375rem/1.25 var(--display); letter-spacing: -0.005em; }
+  section > p { margin-top: 0.5rem; }
+  .rows { margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
+  .rows > li { padding: 0.875rem 0; border-top: 1px solid var(--line); }
+
+  .steps { counter-reset: step; }
+  .steps > li { display: grid; grid-template-columns: 2rem 1fr; counter-increment: step; }
+  .steps > li::before {
+    content: counter(step); color: var(--muted);
+    font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .steps + p { margin-top: 1.25rem; }
+
+  code { font: 0.875rem/1.5 var(--mono); }
+  li code { padding: 0.1rem 0.35rem; border-radius: 5px; background: var(--field); }
+  pre {
+    margin-top: 0.75rem; padding: 0.875rem 1rem; border-radius: 0.75rem; background: var(--field);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    -webkit-user-select: all; user-select: all;
+  }
+
+  .keys { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 0.5rem; }
+  .keys div { display: flex; align-items: baseline; gap: 0.5rem; }
+  .keys dd { color: var(--muted); }
+  kbd {
+    display: inline-block; min-width: 1.6em; padding: 0 0.4em;
+    border: 1px solid var(--edge); border-radius: 5px;
+    font: inherit; font-size: 0.9375rem; line-height: 1.35; text-align: center;
+  }
+
+  @media (max-width: 36rem) {
+    .hero img { width: 4.5rem; height: 4.5rem; }
+    .downloads { grid-template-columns: minmax(0, 22rem); }
+  }
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <img src="icon.png" alt="">
+  <header class="hero">
+    <img src="icon.png" width="88" height="88" alt="">
     <h1>Rahle</h1>
-  </header>
-  <p class="lead">Ders çalışırken yan monitörde açık duran bir saat. Odak zamanlayıcısı, günün görevleri, sınav geri sayımı ve günü gösteren bir cetvel aynı ekranda.</p>
+    <p class="lead">Ders çalışırken yan monitörde açık duran bir saat. <span>Odak zamanlayıcısı, günün görevleri, sınav geri sayımı ve günü gösteren bir cetvel aynı ekranda.</span></p>
 
-  <div class="downloads">
-    <a class="button primary" href="Rahle-0.1.0-mac.dmg" download>Mac için indir <small>.dmg, 3,6 MB, Apple Silicon ve Intel</small></a>
-    <a class="button" href="Rahle-0.1.0-windows-setup.exe" download>Windows için indir <small>.exe, 1,4 MB, Windows 10 ve 11</small></a>
-  </div>
-  <p class="note">Sürüm 0.1.0. Mac’te macOS 14.5 ya da daha yenisi gerekir.</p>
+    <div class="downloads" id="indir">
+      <div>
+        <a class="button primary" href="Rahle-0.1.0-mac.dmg" download aria-describedby="mac-bilgi">Mac için indir</a>
+        <p class="meta" id="mac-bilgi"><span>macOS 14.5 ya da daha yenisi</span> .dmg, 3,6 MB, Apple Silicon ve Intel</p>
+      </div>
+      <div>
+        <a class="button" href="Rahle-0.1.0-windows-setup.exe" download aria-describedby="win-bilgi">Windows için indir</a>
+        <p class="meta" id="win-bilgi"><span>Windows 10 ve 11</span> .exe, 1,4 MB</p>
+      </div>
+    </div>
+    <script>
+      /* On Windows the Windows installer becomes the first, filled button. Anywhere else nothing changes. */
+      (function () {
+        var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+        if (!/^win/i.test(p)) return;
+        var box = document.getElementById("indir"), mac = box.children[0], win = box.children[1];
+        mac.querySelector("a").className = "button";
+        win.querySelector("a").className = "button primary";
+        box.insertBefore(win, mac);
+      })();
+    </script>
+    <p class="version">Sürüm 0.1.0</p>
+  </header>
 
   <figure>
     <picture>
-      <source srcset="pano-acik.png" media="(prefers-color-scheme: light)">
+      <source srcset="pano-acik.png" media="(prefers-color-scheme: light)" width="1600" height="1000">
       <img src="pano.png" width="1600" height="1000" alt="Rahle panosu: büyük saat, altında odak zamanlayıcısı, görevler, sınavlar ve gün cetveli">
     </picture>
   </figure>
 
-  <h2>Mac’te ilk açılış</h2>
-  <p>Uygulama Apple’a onaylatılmadı, bu yüzden macOS ilk seferde açmak istemez. Bir kez izin vermen yeterli.</p>
-  <ol>
-    <li>İndirdiğin <code>.dmg</code> dosyasını aç ve Rahle’yi Uygulamalar klasörüne sürükle.</li>
-    <li>Rahle’yi aç. macOS bir uyarı gösterir; uyarıyı kapat.</li>
-    <li>Sistem Ayarları’nda Gizlilik ve Güvenlik’e gir, sayfanın altındaki Rahle satırında “Yine de Aç”a bas.</li>
-  </ol>
-  <p>Uyarı “hasarlı” diyorsa ya da “Yine de Aç” görünmüyorsa Terminal’de şu komutu çalıştır, sonra Rahle’yi yeniden aç:</p>
-  <pre><code>xattr -dr com.apple.quarantine /Applications/Rahle.app</code></pre>
+  <section aria-labelledby="ilk-acilis">
+    <h2 id="ilk-acilis">Mac’te ilk açılış</h2>
+    <p>Uygulama Apple’a onaylatılmadı, bu yüzden macOS ilk seferde açmak istemez. Bir kez izin vermen yeterli.</p>
+    <ol class="rows steps" role="list">
+      <li><span>İndirdiğin <code>.dmg</code> dosyasını aç ve Rahle’yi Uygulamalar klasörüne sürükle.</span></li>
+      <li><span>Rahle’yi aç. macOS bir uyarı gösterir; uyarıyı kapat.</span></li>
+      <li><span>Sistem Ayarları’nda Gizlilik ve Güvenlik’e gir, sayfanın altındaki Rahle satırında “Yine de Aç”a bas.</span></li>
+    </ol>
+    <p>Uyarı “hasarlı” diyorsa ya da “Yine de Aç” görünmüyorsa Terminal’de şu komutu çalıştır, sonra Rahle’yi yeniden aç:</p>
+    <pre><code>xattr -dr com.apple.quarantine /Applications/Rahle.app</code></pre>
+  </section>
 
-  <h2>Bilmen gerekenler</h2>
-  <ul>
-    <li>Mac sürümü derlenip bir test makinesinde açıldı ama henüz gerçek bir Mac’te kullanılmadı. Mini pencere, tam ekran, ses ya da bildirimde bir tuhaflık görürsen haber ver.</li>
-    <li>Her şey bilgisayarında kalır. Hesap yok, uygulama internete bağlanmaz.</li>
-    <li>Kısayollar: Boşluk başlatır ve duraklatır, <code>T</code> görev, <code>D</code> sınav ekler, <code>M</code> mini pencereye geçer, <code>,</code> ayarları açar.</li>
-  </ul>
+  <section aria-labelledby="bilmen-gerekenler">
+    <h2 id="bilmen-gerekenler">Bilmen gerekenler</h2>
+    <ul class="rows" role="list">
+      <li>Mac sürümü derlenip bir test makinesinde açıldı ama henüz gerçek bir Mac’te kullanılmadı. Mini pencere, tam ekran, ses ya da bildirimde bir tuhaflık görürsen haber ver.</li>
+      <li>Her şey bilgisayarında kalır. Hesap yok, uygulama internete bağlanmaz.</li>
+      <li>
+        Kısayollar
+        <dl class="keys">
+          <div><dt><kbd>Boşluk</kbd></dt><dd>başlatır ve duraklatır</dd></div>
+          <div><dt><kbd>T</kbd></dt><dd>görev ekler</dd></div>
+          <div><dt><kbd>D</kbd></dt><dd>sınav ekler</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>mini pencereye geçer</dd></div>
+          <div><dt><kbd>,</kbd></dt><dd>ayarları açar</dd></div>
+        </dl>
+      </li>
+    </ul>
+  </section>
 </main>
 </body>
 </html>
