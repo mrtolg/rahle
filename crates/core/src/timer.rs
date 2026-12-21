@@ -1,0 +1,663 @@
+use crate::model::{Id, Ms, Phase, Session, Settings, Status, TimerMode, TimerState};
+
+const MIN_MS: Ms = 60_000;
+const MIN_SESSION_MS: Ms = 1_000;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TimerEvent {
+    /// A stretch of focus finished. `subject` is left None; the shell fills it.
+    SessionRecorded(Session),
+    /// A phase ran to its end (or flow focus was finished). Not emitted for reset.
+    PhaseEnded { finished: Phase, next: Phase },
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Timer {
+    state: TimerState,
+}
+
+fn minutes(m: u32) -> Ms {
+    Ms::from(m.max(1)) * MIN_MS
+}
+
+/// Length of a phase as configured; None for flow focus, which has no end.
+fn configured_len(phase: Phase, cfg: &Settings) -> Option<Ms> {
+    match phase {
+        Phase::Focus => (cfg.timer_mode == TimerMode::Pomodoro).then(|| minutes(cfg.focus_min)),
+        Phase::ShortBreak => Some(minutes(cfg.short_break_min)),
+        Phase::LongBreak => Some(minutes(cfg.long_break_min)),
+    }
+}
+
+fn is_long_break_due(cycle: u32, cfg: &Settings) -> bool {
+    cycle.is_multiple_of(cfg.long_every.max(1))
+}
+
+impl Timer {
+    pub fn new(state: TimerState) -> Self {
+        Self { state }
+    }
+
+    pub fn state(&self) -> &TimerState {
+        &self.state
+    }
+
+    pub fn start(&mut self, now: Ms, cfg: &Settings, task_id: Option<Id>) -> Vec<TimerEvent> {
+        if self.state.status != Status::Idle {
+            return Vec::new();
+        }
+        if self.state.phase == Phase::Focus {
+            self.state.task_id = task_id;
+        }
+        self.begin(now, cfg);
+        Vec::new()
+    }
+
+    pub fn pause(&mut self, now: Ms) -> Vec<TimerEvent> {
+        if self.state.status != Status::Running {
+            return Vec::new();
+        }
+        let events = self.record_stretch(now);
+        let started = self.state.segment_started_at_ms.take().unwrap_or(now);
+        self.state.elapsed_ms += (now - started).max(0);
+        self.state.status = Status::Paused;
+        if let Some(end) = self.state.ends_at_ms.take() {
+            self.state.remaining_ms = Some((end - now).max(0));
+        }
+        events
+    }
+
+    pub fn resume(&mut self, now: Ms) -> Vec<TimerEvent> {
+        if self.state.status != Status::Paused {
+            return Vec::new();
+        }
+        self.state.status = Status::Running;
+        self.state.segment_started_at_ms = Some(now);
+        if let Some(left) = self.state.remaining_ms.take() {
+            self.state.ends_at_ms = Some(now + left);
+        }
+        Vec::new()
+    }
+
+    pub fn skip(&mut self, now: Ms, cfg: &Settings) -> Vec<TimerEvent> {
+        let mut events = self.record_stretch(now);
+        let finished = self.state.phase;
+        let mut break_len = None;
+
+        let next = match finished {
+            Phase::Focus => {
+                let flow = match self.state.status {
+                    Status::Idle => cfg.timer_mode == TimerMode::Flow,
+                    _ => self.state.mode == TimerMode::Flow,
+                };
+                if flow {
+                    self.state.cycle += 1;
+                    let stretch = match self.state.segment_started_at_ms {
+                        Some(start) if self.state.status == Status::Running => (now - start).max(0),
+                        _ => 0,
+                    };
+                    let worked = self.state.elapsed_ms + stretch;
+                    break_len = Some((worked / 5).clamp(MIN_MS, 30 * MIN_MS));
+                    if is_long_break_due(self.state.cycle, cfg) {
+                        Phase::LongBreak
+                    } else {
+                        Phase::ShortBreak
+                    }
+                } else {
+                    Phase::ShortBreak
+                }
+            }
+            Phase::LongBreak => {
+                self.state.cycle = 0;
+                Phase::Focus
+            }
+            Phase::ShortBreak => Phase::Focus,
+        };
+
+        self.enter(next, break_len, cfg);
+        self.begin(now, cfg);
+        events.push(TimerEvent::PhaseEnded { finished, next });
+        events
+    }
+
+    pub fn reset(&mut self, now: Ms) -> Vec<TimerEvent> {
+        let events = self.record_stretch(now);
+        self.state = TimerState::default();
+        events
+    }
+
+    pub fn tick(&mut self, now: Ms, cfg: &Settings) -> Vec<TimerEvent> {
+        let end = match (self.state.status, self.state.ends_at_ms) {
+            (Status::Running, Some(end)) if end <= now => end,
+            _ => return Vec::new(),
+        };
+        let mut events = self.record_stretch(end);
+        let finished = self.state.phase;
+
+        let next = match finished {
+            Phase::Focus => {
+                self.state.cycle += 1;
+                if is_long_break_due(self.state.cycle, cfg) {
+                    Phase::LongBreak
+                } else {
+                    Phase::ShortBreak
+                }
+            }
+            Phase::LongBreak => {
+                self.state.cycle = 0;
+                Phase::Focus
+            }
+            Phase::ShortBreak => Phase::Focus,
+        };
+
+        self.enter(next, None, cfg);
+        if cfg.auto_advance {
+            self.begin(now, cfg);
+        }
+        events.push(TimerEvent::PhaseEnded { finished, next });
+        events
+    }
+
+    pub fn next_deadline(&self) -> Option<Ms> {
+        self.state.ends_at_ms
+    }
+
+    /// The session for the running focus stretch ending at `end`, if there is one worth keeping.
+    fn record_stretch(&self, end: Ms) -> Vec<TimerEvent> {
+        let s = &self.state;
+        match (s.status, s.phase, s.segment_started_at_ms) {
+            (Status::Running, Phase::Focus, Some(start)) if end - start >= MIN_SESSION_MS => {
+                vec![TimerEvent::SessionRecorded(Session {
+                    start_ms: start,
+                    end_ms: end,
+                    task_id: s.task_id,
+                    subject: None,
+                })]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Moves to `next` as an idle phase with its length ready in `remaining_ms`.
+    fn enter(&mut self, next: Phase, len: Option<Ms>, cfg: &Settings) {
+        let s = &mut self.state;
+        s.phase = next;
+        s.status = Status::Idle;
+        s.ends_at_ms = None;
+        s.segment_started_at_ms = None;
+        s.elapsed_ms = 0;
+        s.remaining_ms = len.or_else(|| configured_len(next, cfg));
+    }
+
+    /// Starts the current idle phase running at `now`.
+    fn begin(&mut self, now: Ms, cfg: &Settings) {
+        let s = &mut self.state;
+        if s.phase == Phase::Focus {
+            s.mode = cfg.timer_mode;
+        }
+        let countdown = s.phase != Phase::Focus || s.mode == TimerMode::Pomodoro;
+        s.ends_at_ms = if countdown {
+            let len = s
+                .remaining_ms
+                .or_else(|| configured_len(s.phase, cfg))
+                .unwrap_or(minutes(cfg.focus_min));
+            Some(now + len)
+        } else {
+            None
+        };
+        s.remaining_ms = None;
+        s.status = Status::Running;
+        s.segment_started_at_ms = Some(now);
+        s.elapsed_ms = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const M: Ms = MIN_MS;
+
+    fn cfg() -> Settings {
+        Settings::default()
+    }
+
+    fn flow_cfg() -> Settings {
+        Settings {
+            timer_mode: TimerMode::Flow,
+            ..Settings::default()
+        }
+    }
+
+    fn sessions(events: &[TimerEvent]) -> Vec<&Session> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                TimerEvent::SessionRecorded(s) => Some(s),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn ended(events: &[TimerEvent]) -> Option<(Phase, Phase)> {
+        events.iter().find_map(|e| match e {
+            TimerEvent::PhaseEnded { finished, next } => Some((*finished, *next)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn default_state_is_idle_focus() {
+        let t = Timer::default();
+        assert_eq!(t.state().phase, Phase::Focus);
+        assert_eq!(t.state().status, Status::Idle);
+        assert_eq!(t.state().cycle, 0);
+        assert_eq!(t.next_deadline(), None);
+    }
+
+    #[test]
+    fn start_sets_countdown_and_task() {
+        let mut t = Timer::default();
+        assert!(t.start(1000, &cfg(), Some(7)).is_empty());
+        let s = t.state();
+        assert_eq!(s.status, Status::Running);
+        assert_eq!(s.ends_at_ms, Some(1000 + 25 * M));
+        assert_eq!(s.segment_started_at_ms, Some(1000));
+        assert_eq!(s.task_id, Some(7));
+        assert_eq!(s.mode, TimerMode::Pomodoro);
+        assert_eq!(t.next_deadline(), Some(1000 + 25 * M));
+    }
+
+    #[test]
+    fn start_is_a_noop_while_running_or_paused() {
+        let mut t = Timer::default();
+        t.start(0, &cfg(), Some(1));
+        let before = t.state().clone();
+        assert!(t.start(5000, &cfg(), Some(2)).is_empty());
+        assert_eq!(t.state(), &before);
+        t.pause(10 * M);
+        let before = t.state().clone();
+        assert!(t.start(11 * M, &cfg(), Some(2)).is_empty());
+        assert_eq!(t.state(), &before);
+    }
+
+    #[test]
+    fn zero_minutes_count_as_one() {
+        let c = Settings {
+            focus_min: 0,
+            ..cfg()
+        };
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        assert_eq!(t.state().ends_at_ms, Some(M));
+    }
+
+    #[test]
+    fn full_pomodoro_round_with_long_break_on_fourth_focus() {
+        let c = cfg();
+        let mut t = Timer::default();
+        let mut now = 0;
+        for round in 1..=4 {
+            t.start(now, &c, Some(3));
+            now += 25 * M;
+            let ev = t.tick(now, &c);
+            assert_eq!(sessions(&ev).len(), 1);
+            let expect_next = if round == 4 { Phase::LongBreak } else { Phase::ShortBreak };
+            assert_eq!(ended(&ev), Some((Phase::Focus, expect_next)));
+            assert_eq!(t.state().cycle, round);
+            assert_eq!(t.state().status, Status::Idle);
+            let brk = if round == 4 { 15 * M } else { 5 * M };
+            assert_eq!(t.state().remaining_ms, Some(brk));
+
+            t.start(now, &c, None);
+            assert_eq!(t.state().task_id, Some(3));
+            assert_eq!(t.state().ends_at_ms, Some(now + brk));
+            now += brk;
+            let ev = t.tick(now, &c);
+            assert!(sessions(&ev).is_empty());
+            assert_eq!(ended(&ev), Some((expect_next, Phase::Focus)));
+            assert_eq!(t.state().remaining_ms, Some(25 * M));
+        }
+        assert_eq!(t.state().cycle, 0);
+    }
+
+    #[test]
+    fn long_every_zero_means_every_focus() {
+        let c = Settings {
+            long_every: 0,
+            ..cfg()
+        };
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        let ev = t.tick(25 * M, &c);
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::LongBreak)));
+    }
+
+    #[test]
+    fn pause_resume_keeps_total_length_and_gives_two_sessions() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, Some(1));
+        let ev = t.pause(10 * M);
+        assert_eq!(
+            sessions(&ev),
+            vec![&Session { start_ms: 0, end_ms: 10 * M, task_id: Some(1), subject: None }]
+        );
+        let s = t.state();
+        assert_eq!(s.status, Status::Paused);
+        assert_eq!(s.remaining_ms, Some(15 * M));
+        assert_eq!(s.ends_at_ms, None);
+        assert_eq!(s.segment_started_at_ms, None);
+        assert_eq!(s.elapsed_ms, 10 * M);
+        assert_eq!(t.next_deadline(), None);
+
+        t.resume(100 * M);
+        assert_eq!(t.state().ends_at_ms, Some(115 * M));
+        assert_eq!(t.state().remaining_ms, None);
+        assert!(t.tick(114 * M, &c).is_empty());
+        let ev = t.tick(115 * M, &c);
+        assert_eq!(
+            sessions(&ev),
+            vec![&Session { start_ms: 100 * M, end_ms: 115 * M, task_id: Some(1), subject: None }]
+        );
+    }
+
+    #[test]
+    fn pause_skips_sub_second_sessions() {
+        let mut t = Timer::default();
+        t.start(0, &cfg(), None);
+        assert!(sessions(&t.pause(999)).is_empty());
+        assert_eq!(t.state().status, Status::Paused);
+    }
+
+    #[test]
+    fn pause_and_resume_ignore_wrong_status() {
+        let mut t = Timer::default();
+        assert!(t.pause(0).is_empty());
+        assert!(t.resume(0).is_empty());
+        assert_eq!(t.state(), &TimerState::default());
+    }
+
+    #[test]
+    fn pausing_a_break_records_nothing() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        t.start(25 * M, &c, None);
+        let ev = t.pause(27 * M);
+        assert!(ev.is_empty());
+        assert_eq!(t.state().remaining_ms, Some(3 * M));
+    }
+
+    #[test]
+    fn overdue_tick_after_sleep_ends_session_at_ends_at() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        let ev = t.tick(8 * 60 * M, &c);
+        assert_eq!(sessions(&ev)[0].end_ms, 25 * M);
+        assert_eq!(t.state().status, Status::Idle);
+    }
+
+    #[test]
+    fn auto_advance_starts_next_phase_at_now() {
+        let c = Settings {
+            auto_advance: true,
+            ..cfg()
+        };
+        let mut t = Timer::default();
+        t.start(0, &c, Some(9));
+        let ev = t.tick(26 * M, &c);
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        let s = t.state();
+        assert_eq!(s.status, Status::Running);
+        assert_eq!(s.phase, Phase::ShortBreak);
+        assert_eq!(s.segment_started_at_ms, Some(26 * M));
+        assert_eq!(s.ends_at_ms, Some(31 * M));
+        assert_eq!(s.task_id, Some(9));
+
+        t.tick(31 * M, &c);
+        assert_eq!(t.state().phase, Phase::Focus);
+        assert_eq!(t.state().status, Status::Running);
+        assert_eq!(t.state().ends_at_ms, Some(56 * M));
+        assert_eq!(t.state().task_id, Some(9));
+    }
+
+    #[test]
+    fn auto_advance_off_leaves_idle_with_length_ready() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        let s = t.state();
+        assert_eq!(s.status, Status::Idle);
+        assert_eq!(s.ends_at_ms, None);
+        assert_eq!(s.segment_started_at_ms, None);
+        assert_eq!(s.elapsed_ms, 0);
+        assert_eq!(s.remaining_ms, Some(5 * M));
+        assert_eq!(t.next_deadline(), None);
+    }
+
+    #[test]
+    fn tick_is_a_noop_before_the_end() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        let before = t.state().clone();
+        assert!(t.tick(25 * M - 1, &c).is_empty());
+        assert_eq!(t.state(), &before);
+        assert!(Timer::default().tick(10 * M, &c).is_empty());
+    }
+
+    #[test]
+    fn skip_running_focus_records_session_and_starts_break() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, Some(2));
+        let ev = t.skip(10 * M, &c);
+        assert_eq!(sessions(&ev)[0].end_ms, 10 * M);
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        let s = t.state();
+        assert_eq!(s.cycle, 0);
+        assert_eq!(s.status, Status::Running);
+        assert_eq!(s.ends_at_ms, Some(15 * M));
+    }
+
+    #[test]
+    fn skip_paused_focus_records_nothing_more() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.pause(5 * M);
+        let ev = t.skip(9 * M, &c);
+        assert!(sessions(&ev).is_empty());
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        assert_eq!(t.state().ends_at_ms, Some(14 * M));
+        assert_eq!(t.state().elapsed_ms, 0);
+    }
+
+    #[test]
+    fn skip_idle_focus_goes_to_break() {
+        let c = cfg();
+        let mut t = Timer::default();
+        let ev = t.skip(3 * M, &c);
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        assert_eq!(t.state().status, Status::Running);
+    }
+
+    #[test]
+    fn skip_break_goes_to_focus_running() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, Some(4));
+        t.tick(25 * M, &c);
+        t.start(25 * M, &c, None);
+        let ev = t.skip(26 * M, &c);
+        assert!(sessions(&ev).is_empty());
+        assert_eq!(ended(&ev), Some((Phase::ShortBreak, Phase::Focus)));
+        let s = t.state();
+        assert_eq!(s.status, Status::Running);
+        assert_eq!(s.ends_at_ms, Some(26 * M + 25 * M));
+        assert_eq!(s.cycle, 1);
+        assert_eq!(s.task_id, Some(4));
+    }
+
+    #[test]
+    fn skip_idle_and_paused_break() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        let ev = t.skip(26 * M, &c);
+        assert_eq!(ended(&ev), Some((Phase::ShortBreak, Phase::Focus)));
+
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        t.start(25 * M, &c, None);
+        t.pause(26 * M);
+        let ev = t.skip(30 * M, &c);
+        assert_eq!(ended(&ev), Some((Phase::ShortBreak, Phase::Focus)));
+        assert_eq!(t.state().ends_at_ms, Some(55 * M));
+    }
+
+    #[test]
+    fn skipping_long_break_resets_cycle() {
+        let c = Settings {
+            long_every: 1,
+            ..cfg()
+        };
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        assert_eq!(t.state().phase, Phase::LongBreak);
+        t.skip(26 * M, &c);
+        assert_eq!(t.state().cycle, 0);
+        assert_eq!(t.state().phase, Phase::Focus);
+    }
+
+    #[test]
+    fn flow_counts_up_and_has_no_deadline() {
+        let c = flow_cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, Some(1));
+        let s = t.state();
+        assert_eq!(s.mode, TimerMode::Flow);
+        assert_eq!(s.ends_at_ms, None);
+        assert_eq!(s.remaining_ms, None);
+        assert_eq!(t.next_deadline(), None);
+        assert!(t.tick(500 * M, &c).is_empty());
+    }
+
+    #[test]
+    fn flow_skip_gives_a_fifth_as_break() {
+        let c = flow_cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        let ev = t.skip(50 * M, &c);
+        assert_eq!(sessions(&ev)[0].end_ms, 50 * M);
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        let s = t.state();
+        assert_eq!(s.cycle, 1);
+        assert_eq!(s.ends_at_ms, Some(60 * M));
+    }
+
+    #[test]
+    fn flow_break_counts_time_before_a_pause() {
+        let c = flow_cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.pause(20 * M);
+        t.resume(30 * M);
+        t.skip(50 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(50 * M + 8 * M));
+    }
+
+    #[test]
+    fn flow_break_is_clamped_at_both_ends() {
+        let c = flow_cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.skip(2 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(2 * M + M));
+
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.skip(10 * 60 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(10 * 60 * M + 30 * M));
+    }
+
+    #[test]
+    fn flow_long_break_uses_same_computed_length() {
+        let c = Settings {
+            long_every: 2,
+            ..flow_cfg()
+        };
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        t.skip(50 * M, &c);
+        t.skip(51 * M, &c);
+        t.skip(51 * M + 100 * M, &c);
+        assert_eq!(t.state().cycle, 2);
+        assert_eq!(t.state().phase, Phase::LongBreak);
+        assert_eq!(t.state().ends_at_ms, Some(151 * M + 20 * M));
+    }
+
+    #[test]
+    fn mode_change_applies_from_the_next_focus_phase() {
+        let mut t = Timer::default();
+        t.start(0, &cfg(), None);
+        let ev = t.skip(10 * M, &flow_cfg());
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        assert_eq!(t.state().cycle, 0);
+        t.skip(11 * M, &flow_cfg());
+        assert_eq!(t.state().mode, TimerMode::Flow);
+        assert_eq!(t.state().ends_at_ms, None);
+    }
+
+    #[test]
+    fn reset_while_running_records_session_and_clears_state() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, Some(5));
+        t.tick(25 * M, &c);
+        t.start(25 * M, &c, None);
+        t.tick(30 * M, &c);
+        t.start(30 * M, &c, Some(5));
+        let ev = t.reset(40 * M);
+        assert_eq!(sessions(&ev).len(), 1);
+        assert_eq!(sessions(&ev)[0].end_ms, 40 * M);
+        assert_eq!(ended(&ev), None);
+        assert_eq!(t.state(), &TimerState::default());
+    }
+
+    #[test]
+    fn reset_from_break_or_idle_records_nothing() {
+        let c = cfg();
+        let mut t = Timer::default();
+        assert!(t.reset(0).is_empty());
+        t.start(0, &c, None);
+        t.tick(25 * M, &c);
+        t.start(25 * M, &c, None);
+        assert!(t.reset(26 * M).is_empty());
+        assert_eq!(t.state(), &TimerState::default());
+    }
+
+    #[test]
+    fn restored_running_state_ticks_past_its_end() {
+        let c = cfg();
+        let mut a = Timer::default();
+        a.start(1_000, &c, Some(6));
+        let saved = a.state().clone();
+
+        let mut b = Timer::new(saved);
+        assert_eq!(b.next_deadline(), Some(1_000 + 25 * M));
+        let ev = b.tick(1_000 + 90 * M, &c);
+        assert_eq!(
+            sessions(&ev),
+            vec![&Session { start_ms: 1_000, end_ms: 1_000 + 25 * M, task_id: Some(6), subject: None }]
+        );
+        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+    }
+}

@@ -1,0 +1,279 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Deadline, Id, Note, Session, Settings, Task, TimerState};
+
+pub const VERSION: u32 = 1;
+
+const STATE_FILE: &str = "state.json";
+const SESSIONS_FILE: &str = "sessions.jsonl";
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Persisted {
+    pub version: u32,
+    pub settings: Settings,
+    pub timer: TimerState,
+    pub tasks: Vec<Task>,
+    pub deadlines: Vec<Deadline>,
+    pub notes: Vec<Note>,
+    pub next_id: Id,
+}
+
+impl Default for Persisted {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            settings: Settings::default(),
+            timer: TimerState::default(),
+            tasks: Vec::new(),
+            deadlines: Vec::new(),
+            notes: Vec::new(),
+            next_id: 1,
+        }
+    }
+}
+
+impl Persisted {
+    pub fn fresh_id(&mut self) -> Id {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+}
+
+pub struct Loaded {
+    pub state: Persisted,
+    /// Set when state.json existed but could not be parsed; holds the backup file's path.
+    pub recovered_from: Option<PathBuf>,
+}
+
+pub fn load_state(dir: &Path) -> Loaded {
+    let path = dir.join(STATE_FILE);
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Loaded { state: Persisted::default(), recovered_from: None };
+    };
+    match serde_json::from_str::<Persisted>(&text) {
+        Ok(mut state) => {
+            state.version = state.version.max(VERSION);
+            Loaded { state, recovered_from: None }
+        }
+        Err(_) => {
+            let backup = (1..)
+                .map(|n| dir.join(format!("{STATE_FILE}.corrupt-{n}")))
+                .find(|p| !p.exists())
+                .expect("unbounded range");
+            let kept = if fs::rename(&path, &backup).is_ok() { backup } else { path };
+            Loaded { state: Persisted::default(), recovered_from: Some(kept) }
+        }
+    }
+}
+
+pub fn save_state(dir: &Path, state: &Persisted) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{STATE_FILE}.tmp"));
+    let mut file = File::create(&tmp)?;
+    file.write_all(&serde_json::to_vec_pretty(state)?)?;
+    file.flush()?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, dir.join(STATE_FILE))
+}
+
+pub fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(dir.join(SESSIONS_FILE))?;
+
+    let mut line = serde_json::to_vec(session)?;
+    line.push(b'\n');
+    // A crash can leave a last line without its newline; start on a fresh line so
+    // the new session is not glued onto the broken one.
+    if file.metadata()?.len() > 0 {
+        let mut last = [0u8; 1];
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            line.insert(0, b'\n');
+        }
+    }
+    file.write_all(&line)
+}
+
+pub fn load_sessions(dir: &Path) -> Vec<Session> {
+    let Ok(file) = File::open(dir.join(SESSIONS_FILE)) else {
+        return Vec::new();
+    };
+    BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| serde_json::from_str(&line).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Phase, Status};
+    use tempfile::tempdir;
+
+    fn session(start: i64) -> Session {
+        Session {
+            start_ms: start,
+            end_ms: start + 1000,
+            task_id: Some(2),
+            subject: Some("Math".into()),
+        }
+    }
+
+    #[test]
+    fn defaults_start_ids_at_one() {
+        let mut p = Persisted::default();
+        assert_eq!(p.version, VERSION);
+        assert_eq!(p.fresh_id(), 1);
+        assert_eq!(p.fresh_id(), 2);
+        assert_eq!(p.next_id, 3);
+    }
+
+    #[test]
+    fn missing_dir_gives_defaults() {
+        let dir = tempdir().unwrap();
+        let loaded = load_state(&dir.path().join("nope"));
+        assert_eq!(loaded.state, Persisted::default());
+        assert!(loaded.recovered_from.is_none());
+        assert!(load_sessions(&dir.path().join("nope")).is_empty());
+    }
+
+    #[test]
+    fn state_round_trips_and_creates_dir() {
+        let dir = tempdir().unwrap();
+        let sub = dir.path().join("a").join("b");
+        let mut p = Persisted::default();
+        p.settings.focus_min = 50;
+        p.timer.phase = Phase::LongBreak;
+        p.timer.status = Status::Paused;
+        p.tasks.push(Task { id: 1, title: "x".into(), subject: None, done: true, done_at_ms: Some(5) });
+        p.notes.push(Note { id: 2, text: "n".into(), at_ms: 9 });
+        p.next_id = 10;
+        save_state(&sub, &p).unwrap();
+
+        let loaded = load_state(&sub);
+        assert_eq!(loaded.state, p);
+        assert!(loaded.recovered_from.is_none());
+        assert!(!sub.join("state.json.tmp").exists());
+    }
+
+    #[test]
+    fn save_overwrites_previous_state() {
+        let dir = tempdir().unwrap();
+        let mut p = Persisted::default();
+        save_state(dir.path(), &p).unwrap();
+        p.next_id = 42;
+        save_state(dir.path(), &p).unwrap();
+        assert_eq!(load_state(dir.path()).state.next_id, 42);
+    }
+
+    #[test]
+    fn corrupt_file_is_backed_up_and_next_one_gets_next_number() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("state.json");
+
+        fs::write(&state, "{ not json").unwrap();
+        let first = load_state(dir.path());
+        assert_eq!(first.state, Persisted::default());
+        let b1 = first.recovered_from.unwrap();
+        assert!(b1.ends_with("state.json.corrupt-1"));
+        assert_eq!(fs::read_to_string(&b1).unwrap(), "{ not json");
+        assert!(!state.exists());
+
+        fs::write(&state, "also bad").unwrap();
+        let second = load_state(dir.path());
+        assert!(second.recovered_from.unwrap().ends_with("state.json.corrupt-2"));
+        assert!(b1.exists());
+    }
+
+    #[test]
+    fn partial_json_takes_defaults_and_ignores_unknown_fields() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("state.json"),
+            r#"{"version":0,"next_id":7,"settings":{"focus_min":40,"future":true},"extra":1}"#,
+        )
+        .unwrap();
+        let loaded = load_state(dir.path());
+        assert!(loaded.recovered_from.is_none());
+        let s = loaded.state;
+        assert_eq!(s.version, VERSION);
+        assert_eq!(s.next_id, 7);
+        assert_eq!(s.settings.focus_min, 40);
+        assert_eq!(s.settings.short_break_min, Settings::default().short_break_min);
+        assert!(s.tasks.is_empty());
+    }
+
+    #[test]
+    fn newer_version_loads_best_effort() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("state.json"), r#"{"version":9,"next_id":3}"#).unwrap();
+        let s = load_state(dir.path()).state;
+        assert_eq!(s.version, 9);
+        assert_eq!(s.next_id, 3);
+    }
+
+    #[test]
+    fn leftover_tmp_file_does_not_break_loading_or_saving() {
+        let dir = tempdir().unwrap();
+        let mut p = Persisted { next_id: 5, ..Persisted::default() };
+        save_state(dir.path(), &p).unwrap();
+        fs::write(dir.path().join("state.json.tmp"), "{ half").unwrap();
+        assert_eq!(load_state(dir.path()).state.next_id, 5);
+        p.next_id = 6;
+        save_state(dir.path(), &p).unwrap();
+        assert_eq!(load_state(dir.path()).state.next_id, 6);
+    }
+
+    #[test]
+    fn sessions_append_in_order() {
+        let dir = tempdir().unwrap();
+        let sub = dir.path().join("new");
+        append_session(&sub, &session(1)).unwrap();
+        append_session(&sub, &session(2)).unwrap();
+        assert_eq!(load_sessions(&sub), vec![session(1), session(2)]);
+    }
+
+    #[test]
+    fn truncated_and_blank_lines_are_skipped() {
+        let dir = tempdir().unwrap();
+        append_session(dir.path(), &session(1)).unwrap();
+        let path = dir.path().join("sessions.jsonl");
+        let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(b"\n   \nnot json\n{\"start_ms\":5,\"end_").unwrap();
+        drop(f);
+        assert_eq!(load_sessions(dir.path()), vec![session(1)]);
+    }
+
+    #[test]
+    fn append_after_a_truncated_line_starts_a_new_line() {
+        let dir = tempdir().unwrap();
+        append_session(dir.path(), &session(1)).unwrap();
+        let path = dir.path().join("sessions.jsonl");
+        let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(b"{\"start_ms\":5,\"end_").unwrap();
+        drop(f);
+        append_session(dir.path(), &session(3)).unwrap();
+        assert_eq!(load_sessions(dir.path()), vec![session(1), session(3)]);
+    }
+
+    #[test]
+    fn session_lines_with_missing_optional_fields_load() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("sessions.jsonl"), "{\"start_ms\":1,\"end_ms\":2}\n").unwrap();
+        let got = load_sessions(dir.path());
+        assert_eq!(got, vec![Session { start_ms: 1, end_ms: 2, task_id: None, subject: None }]);
+    }
+}
