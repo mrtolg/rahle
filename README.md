@@ -78,7 +78,7 @@ npm run build    # build the installer for this system
 
 ```sh
 npm test             # Rust core and the DOM-free JavaScript
-npm run test:e2e     # starts the real window on scratch data (Windows only)
+npm run test:e2e     # starts the real window on scratch data (Windows only, not part of CI)
 ```
 
 [docs/TESTING.md](docs/TESTING.md) says what each layer covers and what is still checked by hand.

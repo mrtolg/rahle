@@ -11,7 +11,7 @@ Most of what can go wrong in Rahle is arithmetic on time: when a phase ends, whi
 | UI unit tests | `ui/js/*.test.js` | `node --test "ui/js/*.test.js"` | Formatting of durations and dates, study plans, which sound a state change plays, how the timer is read, the day ruler's ticks and labels, colour contrast of the theme tokens |
 | End-to-end smoke test | `tests/e2e/smoke.test.mjs` | `npm run test:e2e` | The debug build on a scratch data folder: first run opens the setup, skipping it is remembered, a task is added through the form, start, pause and reset, and data survives a restart |
 
-`npm test` runs the first three. CI runs all four on every push; the end-to-end test runs on the Windows job because it drives the window through WebView2's debugging port, which WKWebView on macOS does not have.
+`npm test` runs the first three, and so does CI on every push, along with clippy and a build of the shell on Windows. The end-to-end test is run by hand before a release. It drives the window through WebView2's debugging port, which WKWebView on macOS does not have, and which WebView2 on GitHub's hosted Windows runner never opened in five attempts (the app starts there, but the port file is not written).
 
 The end-to-end test sets `RAHLE_DATA_DIR` and `WEBVIEW2_USER_DATA_FOLDER`, and its first assertion is that the app started empty, so it cannot touch real study data.
 
