@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (21 December 2026)
 
-First version, not yet released.
+First version.
 
 - Clock with four faces, light and dark themes and six accent colours
 - Focus timer with ready-made plans, custom lengths and a flow mode
