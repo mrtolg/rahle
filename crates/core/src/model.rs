@@ -202,6 +202,8 @@ pub struct Settings {
     /// Local hours the day line spans, e.g. 7 to 24.
     pub day_start_hour: u32,
     pub day_end_hour: u32,
+    /// False until the first-run setup has been finished or skipped.
+    pub setup_done: bool,
 }
 
 impl Default for Settings {
@@ -234,6 +236,7 @@ impl Default for Settings {
             window_mode: WindowMode::Board,
             day_start_hour: 0,
             day_end_hour: 24,
+            setup_done: false,
         }
     }
 }

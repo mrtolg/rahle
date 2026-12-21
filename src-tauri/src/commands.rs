@@ -3,6 +3,7 @@ use std::sync::Arc;
 use rahle_core::model::{Deadline, Id, Ms, Note, Settings, Snapshot, Task, Theme, WindowMode};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
 
 use crate::app::{mutate, now_ms, Shared};
 
@@ -144,6 +145,17 @@ pub fn note_add(app: AppHandle, text: String) {
 #[tauri::command]
 pub fn notes_clear(app: AppHandle) {
     mutate(&app, |core, _| core.data.notes.clear());
+}
+
+/// Shows a sample of the phase-end notification so the user can see that Windows lets it through.
+#[tauri::command]
+pub fn notify_test(app: AppHandle) -> bool {
+    app.notification()
+        .builder()
+        .title("Rahle")
+        .body("Faz bitince bildirim böyle görünecek.")
+        .show()
+        .is_ok()
 }
 
 #[tauri::command]

@@ -54,6 +54,7 @@ fn main() {
             commands::note_add,
             commands::notes_clear,
             commands::settings_update,
+            commands::notify_test,
             commands::set_mode,
             commands::toggle_fullscreen,
         ])
