@@ -1,0 +1,107 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod commands;
+mod idle;
+mod tray;
+mod window;
+
+use std::sync::{Arc, Condvar, Mutex};
+
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+use app::{mutate, spawn_scheduler, Core, Shared};
+use window::Geometry;
+
+fn main() {
+    let toggle_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    let note_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
+
+    let shortcuts = tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(move |app, shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            if shortcut == &toggle_key {
+                tray::toggle_timer(app);
+            } else if shortcut == &note_key {
+                tray::show_window(app);
+                let _ = app.emit("note-prompt", ());
+            }
+        })
+        .build();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(shortcuts)
+        .invoke_handler(tauri::generate_handler![
+            commands::get_snapshot,
+            commands::timer_start,
+            commands::timer_pause,
+            commands::timer_resume,
+            commands::timer_skip,
+            commands::timer_reset,
+            commands::idle_answer,
+            commands::task_add,
+            commands::task_toggle,
+            commands::task_remove,
+            commands::task_move,
+            commands::deadline_add,
+            commands::deadline_remove,
+            commands::note_add,
+            commands::notes_clear,
+            commands::settings_update,
+            commands::set_mode,
+            commands::toggle_fullscreen,
+        ])
+        .setup(move |app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let core = Core::load(dir.clone());
+            let mode = core.data.settings.window_mode;
+            let mut geometry = Geometry::load(&dir);
+
+            if let Some(win) = app.get_webview_window("main") {
+                if let Err(e) = geometry.apply(&win, mode) {
+                    eprintln!("could not place the window: {e}");
+                }
+                win.show()?;
+            }
+
+            app.manage(Arc::new(Shared {
+                core: Mutex::new(core),
+                wake: Condvar::new(),
+                geometry: Mutex::new(geometry),
+            }));
+
+            // Another program may already own a shortcut; the app works without it.
+            for key in [toggle_key, note_key] {
+                if let Err(e) = app.global_shortcut().register(key) {
+                    eprintln!("could not register a global shortcut: {e}");
+                }
+            }
+
+            tray::build(app)?;
+            spawn_scheduler(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                commands::save_geometry(window.app_handle());
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start Rahle")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                // Stop the clock so time while the app is closed isn't counted.
+                mutate(app, |core, now| {
+                    let events = core.timer.pause(now);
+                    core.apply(app, events);
+                });
+            }
+        });
+}
