@@ -39,7 +39,11 @@ macOS needs version 14.5 or later. The Mac build is signed ad hoc and not notari
 xattr -dr com.apple.quarantine /Applications/Rahle.app
 ```
 
-The Mac build is compiled and started in CI. Nobody has used it on a real Mac yet, so the mini window, full screen and the menu bar icon are untested there.
+The Mac build is compiled and started in CI, which also takes a picture of it:
+
+![Rahle on the macOS runner](docs/mac.png)
+
+Nobody has used it on a real Mac yet, so the mini window, full screen, sound and notifications are untested there.
 
 ## Shortcuts
 

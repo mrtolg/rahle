@@ -28,7 +28,7 @@ export function removeDir(dir) {
 /** Launches the app. `dataDir` holds its state; `profileDir` keeps its WebView2 apart from an installed copy. */
 export async function launch({ exe, dataDir, profileDir, port }) {
   const child = spawn(exe, [], {
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
     env: {
       ...process.env,
       RAHLE_DATA_DIR: dataDir,
@@ -37,8 +37,12 @@ export async function launch({ exe, dataDir, profileDir, port }) {
     },
   });
 
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+  // A cold WebView2 on a CI machine can take most of a minute to open its port.
   let socket;
-  for (let attempt = 0; attempt < 100 && !socket; attempt++) {
+  for (let attempt = 0; attempt < 300 && !socket && child.exitCode === null; attempt++) {
     await sleep(200);
     try {
       const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
@@ -49,8 +53,9 @@ export async function launch({ exe, dataDir, profileDir, port }) {
     }
   }
   if (!socket) {
+    const state = child.exitCode === null ? 'still running' : `exited with code ${child.exitCode}`;
     child.kill();
-    throw new Error('the app window never appeared');
+    throw new Error(`the app window never appeared (app ${state})\n${stderr.slice(-2000)}`);
   }
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
