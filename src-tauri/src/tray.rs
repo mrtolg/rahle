@@ -23,6 +23,13 @@ pub fn build(app: &App) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Rahle")
         .menu(&menu);
+    #[cfg(target_os = "macos")]
+    {
+        // The menu bar tints a one-colour shape itself, for light and dark bars alike.
+        let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
+        tray = tray.icon(icon).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

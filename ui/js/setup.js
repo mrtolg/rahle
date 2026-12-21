@@ -62,13 +62,13 @@ const STEPS = [
   },
   {
     title: 'Bildirim ve ses',
-    hint: 'Bildirim görünmezse Windows’un bildirim ayarlarına bak.',
+    hint: 'Bildirim görünmezse sistemin bildirim ayarlarına bak.',
     fields: [
       { key: 'notify', label: 'Faz bitince bildirim göster', type: 'check', action: { label: 'Dene', run: () => api.notifyTest() } },
       { key: 'chime', label: 'Zamanlayıcı sesleri', type: 'check', action: { label: 'Dinle', run: previewChime } },
       { key: 'sound', label: 'Ortam sesi', type: 'select', options: SOUNDS },
       { key: 'idle_check', label: 'Uzun süre hareketsiz kalınca sor', type: 'check' },
-      { key: 'autostart', label: 'Windows açılınca başlat', type: 'check' },
+      { key: 'autostart', label: 'Bilgisayar açılınca başlat', type: 'check' },
     ],
   },
 ];

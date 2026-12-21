@@ -9,6 +9,12 @@ const HOUR = 3600e3;
 export const pad2 = (n) => String(n).padStart(2, '0');
 
 /** The same day `months` later or earlier, or that month's last day when it is shorter. */
+/** A modifier key's name as the platform writes it: "Ctrl" on Windows, "⌃" on a Mac. */
+export function keyLabel(key, mac) {
+  if (!mac) return key;
+  return { Ctrl: '⌃', Alt: '⌥' }[key] ?? key;
+}
+
 export function shiftMonth(date, months) {
   const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
   const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();

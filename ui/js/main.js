@@ -5,7 +5,7 @@ import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } f
 import { renderDayline } from './dayline.js';
 import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
-import { durationText } from './format.js';
+import { durationText, keyLabel } from './format.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
 import { initSettings, openSettings, syncSettings } from './settings.js';
 import { initSetup, setupOpen, syncSetup, tickSetup } from './setup.js';
@@ -139,11 +139,21 @@ const SHORTCUTS = {
   ',': () => !isMini() && openSettings(),
 };
 
+function pickerOpen() {
+  if (document.querySelector(':popover-open')) return true;
+  // WebKit has no :open yet, and an unknown pseudo-class makes querySelector throw.
+  try {
+    return !!document.querySelector('select:open');
+  } catch {
+    return false;
+  }
+}
+
 function onKey(e) {
   if (e.ctrlKey || e.altKey || e.metaKey || !state.snap || setupOpen()) return;
   if (e.key === 'Escape') {
     // An open menu or calendar closes by itself; leave what is under it alone.
-    if (document.querySelector(':popover-open, select:open')) return;
+    if (pickerOpen()) return;
     if (closeTopmost()) e.preventDefault();
     return;
   }
@@ -193,6 +203,9 @@ async function boot() {
   initTips();
   weekButton.addEventListener('click', weekSheet.show);
   listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
+  if (/Mac/.test(navigator.platform)) {
+    for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
+  }
   document.addEventListener('keydown', onKey);
   $('#mini').addEventListener('dblclick', () => api.setMode('board'));
 

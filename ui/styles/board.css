@@ -18,10 +18,11 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   /* A clock face, not a document: nothing on it is meant to be selected. */
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
 }
-input { user-select: text; }
+input { -webkit-user-select: text; user-select: text; }
 input[type="number"]::-webkit-inner-spin-button { appearance: none; }
 
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
@@ -301,6 +302,10 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
   transition: opacity 140ms, transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
 }
 .cal:popover-open { opacity: 1; transform: none; }
+/* Without anchor positioning (WebKit before 26) the calendar opens in the middle of the window. */
+@supports not (position-area: top) {
+  .cal { inset: 0; margin: auto; }
+}
 @starting-style {
   .cal:popover-open { opacity: 0; transform: translateY(0.3rem); }
 }

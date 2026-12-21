@@ -26,7 +26,18 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "Mert Olgun",
+    "copyright": "Copyright 2026 Mert Olgun",
+    "category": "Productivity",
+    "shortDescription": "A study clock for the side monitor"
   }
 }

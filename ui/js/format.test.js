@@ -1,7 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  remainingText, elapsedText, durationText, countdownText, dateLine, clockParts, parseTaskInput, parseHours, timeText, compactDuration, scaleHours, monthCells, shiftMonth,
+  clockParts,
+  compactDuration,
+  countdownText,
+  dateLine,
+  durationText,
+  elapsedText,
+  keyLabel,
+  monthCells,
+  parseHours,
+  parseTaskInput,
+  remainingText,
+  scaleHours,
+  shiftMonth,
+  timeText,
 } from './format.js';
 
 const H = 3600e3;
@@ -113,4 +126,12 @@ test('shiftMonth stops at the last day of a shorter month', () => {
   assert.deepEqual([february.getMonth(), february.getDate()], [1, 28]);
   const november = shiftMonth(new Date(2026, 11, 31), -1);
   assert.deepEqual([november.getMonth(), november.getDate()], [10, 30]);
+});
+
+test('modifier keys are written the way the platform writes them', () => {
+  assert.equal(keyLabel('Ctrl', false), 'Ctrl');
+  assert.equal(keyLabel('Alt', false), 'Alt');
+  assert.equal(keyLabel('Ctrl', true), '⌃');
+  assert.equal(keyLabel('Alt', true), '⌥');
+  assert.equal(keyLabel('P', true), 'P');
 });

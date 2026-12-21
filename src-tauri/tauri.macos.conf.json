@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "14.5",
+      "signingIdentity": "-"
+    }
+  }
+}

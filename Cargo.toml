@@ -5,6 +5,8 @@ members = ["crates/core", "src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+authors = ["Mert Olgun"]
+repository = "https://github.com/mrtolg/rahle"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

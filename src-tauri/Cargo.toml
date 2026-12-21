@@ -1,7 +1,11 @@
 [package]
 name = "rahle"
+description = "The Tauri shell of Rahle: window, tray, shortcuts and notifications"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -15,6 +19,10 @@ tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Decoding the menu bar icon needs the PNG reader.
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "2", features = ["image-png"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }

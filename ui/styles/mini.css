@@ -12,6 +12,7 @@ html[data-mode="board"] #mini { display: none; }
   justify-content: center;
   gap: 0.3rem;
   padding: 0 1.1rem;
+  -webkit-user-select: none;
   user-select: none;
 }
 .mini > * { margin: 0; pointer-events: none; }
