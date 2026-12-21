@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use crate::model::{
-    BestHours, DayStats, Deadline, Ms, Pace, Session, Span, SubjectTotal, Task, WeekStats,
+    BestHours, DayStats, Deadline, Ms, Pace, Session, Span, SubjectTotal, Task, TaskTotal,
+    WeekStats,
 };
 
 const MIN_MS: Ms = 60_000;
@@ -43,7 +44,11 @@ fn same_subject(a: &str, b: &str) -> bool {
 fn subject_ms_on_day(sessions: &[Session], subject: &str, day: i64, offset_min: i32) -> Ms {
     sessions
         .iter()
-        .filter(|s| s.subject.as_deref().is_some_and(|x| same_subject(x, subject)))
+        .filter(|s| {
+            s.subject
+                .as_deref()
+                .is_some_and(|x| same_subject(x, subject))
+        })
         .filter_map(|s| clipped_to_day(s, day, offset_min))
         .map(|sp| sp.end_ms - sp.start_ms)
         .sum()
@@ -52,13 +57,28 @@ fn subject_ms_on_day(sessions: &[Session], subject: &str, day: i64, offset_min: 
 pub fn day_stats(sessions: &[Session], day: i64, offset_min: i32) -> DayStats {
     let mut spans = Vec::new();
     let mut subjects: Vec<(String, Ms)> = Vec::new();
+    let mut tasks: Vec<TaskTotal> = Vec::new();
     for s in sessions {
         let Some(span) = clipped_to_day(s, day, offset_min) else {
             continue;
         };
         let len = span.end_ms - span.start_ms;
         spans.push(span);
-        let Some(name) = s.subject.as_deref().map(str::trim).filter(|n| !n.is_empty()) else {
+        if let Some(id) = s.task_id {
+            match tasks.iter_mut().find(|t| t.task_id == id) {
+                Some(t) => t.focus_ms += len,
+                None => tasks.push(TaskTotal {
+                    task_id: id,
+                    focus_ms: len,
+                }),
+            }
+        }
+        let Some(name) = s
+            .subject
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        else {
             continue;
         };
         match subjects.iter_mut().find(|(n, _)| same_subject(n, name)) {
@@ -75,6 +95,7 @@ pub fn day_stats(sessions: &[Session], day: i64, offset_min: i32) -> DayStats {
             .into_iter()
             .map(|(subject, focus_ms)| SubjectTotal { subject, focus_ms })
             .collect(),
+        by_task: tasks,
     }
 }
 
@@ -98,7 +119,11 @@ pub fn week_stats(sessions: &[Session], today: i64, offset_min: i32) -> WeekStat
     }
 
     let days = focus_days(sessions, offset_min);
-    let mut day = if days.contains(&today) { today } else { today - 1 };
+    let mut day = if days.contains(&today) {
+        today
+    } else {
+        today - 1
+    };
     let mut streak_days = 0;
     while days.contains(&day) {
         streak_days += 1;
@@ -126,7 +151,11 @@ pub fn pace(deadlines: &[Deadline], sessions: &[Session], now: Ms, offset_min: i
             let studied: Ms = sessions
                 .iter()
                 .filter(|s| s.start_ms >= d.created_at_ms)
-                .filter(|s| s.subject.as_deref().is_some_and(|x| same_subject(x, &d.title)))
+                .filter(|s| {
+                    s.subject
+                        .as_deref()
+                        .is_some_and(|x| same_subject(x, &d.title))
+                })
                 .map(|s| (s.end_ms - s.start_ms).max(0))
                 .sum();
             let remaining_ms = (target_ms - studied).max(0);
@@ -180,7 +209,9 @@ pub fn best_hours(sessions: &[Session], now: Ms, offset_min: i32) -> Option<Best
 /// Drops tasks that were completed on a local day before `today`.
 pub fn rollover_tasks(tasks: &mut Vec<Task>, today: i64, offset_min: i32) {
     tasks.retain(|t| {
-        !(t.done && t.done_at_ms.is_some_and(|at| local_day(at, offset_min) < today))
+        !(t.done
+            && t.done_at_ms
+                .is_some_and(|at| local_day(at, offset_min) < today))
     });
 }
 
@@ -242,9 +273,21 @@ mod tests {
         let d0 = day_stats(&s, 0, 0);
         let d1 = day_stats(&s, 1, 0);
         assert_eq!(d0.focus_ms, 2 * H);
-        assert_eq!(d0.spans, vec![Span { start_ms: 22 * H, end_ms: D }]);
+        assert_eq!(
+            d0.spans,
+            vec![Span {
+                start_ms: 22 * H,
+                end_ms: D
+            }]
+        );
         assert_eq!(d1.focus_ms, 2 * H);
-        assert_eq!(d1.spans, vec![Span { start_ms: D, end_ms: 26 * H }]);
+        assert_eq!(
+            d1.spans,
+            vec![Span {
+                start_ms: D,
+                end_ms: 26 * H
+            }]
+        );
         assert_eq!(day_stats(&s, 2, 0).focus_ms, 0);
     }
 
@@ -284,9 +327,49 @@ mod tests {
         assert_eq!(
             st.by_subject,
             vec![
-                SubjectTotal { subject: "physics".into(), focus_ms: 3 * H },
-                SubjectTotal { subject: "Math".into(), focus_ms: 2 * H },
-                SubjectTotal { subject: "Art".into(), focus_ms: H },
+                SubjectTotal {
+                    subject: "physics".into(),
+                    focus_ms: 3 * H
+                },
+                SubjectTotal {
+                    subject: "Math".into(),
+                    focus_ms: 2 * H
+                },
+                SubjectTotal {
+                    subject: "Art".into(),
+                    focus_ms: H
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn by_task_sums_today_only_and_skips_taskless_sessions() {
+        let day = 100;
+        let start = day_start_ms(day, 0);
+        let with_task = |from: Ms, to: Ms, id| Session {
+            task_id: Some(id),
+            ..sess(from, to, None)
+        };
+        let sessions = [
+            with_task(start + HOUR_MS, start + HOUR_MS + 20 * MIN_MS, 7),
+            with_task(start + 3 * HOUR_MS, start + 3 * HOUR_MS + 10 * MIN_MS, 9),
+            with_task(start + 5 * HOUR_MS, start + 5 * HOUR_MS + 5 * MIN_MS, 7),
+            with_task(start - 2 * HOUR_MS, start - HOUR_MS, 7),
+            sess(start + 8 * HOUR_MS, start + 9 * HOUR_MS, None),
+        ];
+        let stats = day_stats(&sessions, day, 0);
+        assert_eq!(
+            stats.by_task,
+            vec![
+                TaskTotal {
+                    task_id: 7,
+                    focus_ms: 25 * MIN_MS
+                },
+                TaskTotal {
+                    task_id: 9,
+                    focus_ms: 10 * MIN_MS
+                },
             ]
         );
     }
@@ -294,14 +377,21 @@ mod tests {
     #[test]
     fn by_subject_ties_break_by_name() {
         let s = [sess(0, H, Some("b")), sess(H, 2 * H, Some("a"))];
-        let names: Vec<_> = day_stats(&s, 0, 0).by_subject.into_iter().map(|t| t.subject).collect();
+        let names: Vec<_> = day_stats(&s, 0, 0)
+            .by_subject
+            .into_iter()
+            .map(|t| t.subject)
+            .collect();
         assert_eq!(names, ["a", "b"]);
     }
 
     #[test]
     fn week_starts_on_monday() {
         // Day 4 is Monday 1970-01-05; day 10 is the following Sunday.
-        let s = [sess(4 * D, 4 * D + H, None), sess(10 * D, 10 * D + 2 * H, None)];
+        let s = [
+            sess(4 * D, 4 * D + H, None),
+            sess(10 * D, 10 * D + 2 * H, None),
+        ];
         for today in [4, 7, 10] {
             let w = week_stats(&s, today, 0);
             assert_eq!(w.days_ms[0], H);
@@ -396,7 +486,10 @@ mod tests {
             deadline(3, "No target", now + D, None, 0),
             deadline(4, "Ok", now + D, Some(5.0), 0),
         ];
-        let ids: Vec<_> = pace(&d, &[], now, 0).iter().map(|p| p.deadline_id).collect();
+        let ids: Vec<_> = pace(&d, &[], now, 0)
+            .iter()
+            .map(|p| p.deadline_id)
+            .collect();
         assert_eq!(ids, [4]);
     }
 
@@ -424,7 +517,10 @@ mod tests {
             deadline(1, "B", 30 * D, Some(1.0), 0),
             deadline(2, "A", 20 * D, Some(1.0), 0),
         ];
-        let ids: Vec<_> = pace(&d, &[], 10 * D, 0).iter().map(|p| p.deadline_id).collect();
+        let ids: Vec<_> = pace(&d, &[], 10 * D, 0)
+            .iter()
+            .map(|p| p.deadline_id)
+            .collect();
         assert_eq!(ids, [2, 1]);
     }
 
@@ -458,7 +554,10 @@ mod tests {
         s.push(sess(20 * D + 14 * H, 20 * D + 15 * H, None));
         assert_eq!(
             best_hours(&s, 20 * D + 18 * H, 0),
-            Some(BestHours { start_hour: 8, end_hour: 10 })
+            Some(BestHours {
+                start_hour: 8,
+                end_hour: 10
+            })
         );
     }
 
@@ -472,7 +571,13 @@ mod tests {
     #[test]
     fn best_hours_splits_across_hour_boundaries() {
         let s: Vec<_> = (0..7)
-            .map(|i| sess((20 - i) * D + 9 * H + 30 * MIN_MS, (20 - i) * D + 11 * H + 30 * MIN_MS, None))
+            .map(|i| {
+                sess(
+                    (20 - i) * D + 9 * H + 30 * MIN_MS,
+                    (20 - i) * D + 11 * H + 30 * MIN_MS,
+                    None,
+                )
+            })
             .collect();
         // Hours 9, 10, 11 hold 30, 60, 30 minutes: 9-11 holds 90, 10-12 holds 90, 8-10 holds 30.
         assert_eq!(best_hours(&s, 20 * D, 0).unwrap().start_hour, 9);
@@ -497,7 +602,10 @@ mod tests {
         let s = week_of_evenings(23, 7, 20);
         assert_eq!(
             best_hours(&s, 20 * D + 23 * H + 30 * MIN_MS, 0),
-            Some(BestHours { start_hour: 22, end_hour: 24 })
+            Some(BestHours {
+                start_hour: 22,
+                end_hour: 24
+            })
         );
     }
 

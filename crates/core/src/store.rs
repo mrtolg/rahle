@@ -54,20 +54,33 @@ pub struct Loaded {
 pub fn load_state(dir: &Path) -> Loaded {
     let path = dir.join(STATE_FILE);
     let Ok(text) = fs::read_to_string(&path) else {
-        return Loaded { state: Persisted::default(), recovered_from: None };
+        return Loaded {
+            state: Persisted::default(),
+            recovered_from: None,
+        };
     };
     match serde_json::from_str::<Persisted>(&text) {
         Ok(mut state) => {
             state.version = state.version.max(VERSION);
-            Loaded { state, recovered_from: None }
+            Loaded {
+                state,
+                recovered_from: None,
+            }
         }
         Err(_) => {
             let backup = (1..)
                 .map(|n| dir.join(format!("{STATE_FILE}.corrupt-{n}")))
                 .find(|p| !p.exists())
                 .expect("unbounded range");
-            let kept = if fs::rename(&path, &backup).is_ok() { backup } else { path };
-            Loaded { state: Persisted::default(), recovered_from: Some(kept) }
+            let kept = if fs::rename(&path, &backup).is_ok() {
+                backup
+            } else {
+                path
+            };
+            Loaded {
+                state: Persisted::default(),
+                recovered_from: Some(kept),
+            }
         }
     }
 }
@@ -158,8 +171,18 @@ mod tests {
         p.settings.focus_min = 50;
         p.timer.phase = Phase::LongBreak;
         p.timer.status = Status::Paused;
-        p.tasks.push(Task { id: 1, title: "x".into(), subject: None, done: true, done_at_ms: Some(5) });
-        p.notes.push(Note { id: 2, text: "n".into(), at_ms: 9 });
+        p.tasks.push(Task {
+            id: 1,
+            title: "x".into(),
+            subject: None,
+            done: true,
+            done_at_ms: Some(5),
+        });
+        p.notes.push(Note {
+            id: 2,
+            text: "n".into(),
+            at_ms: 9,
+        });
         p.next_id = 10;
         save_state(&sub, &p).unwrap();
 
@@ -194,7 +217,10 @@ mod tests {
 
         fs::write(&state, "also bad").unwrap();
         let second = load_state(dir.path());
-        assert!(second.recovered_from.unwrap().ends_with("state.json.corrupt-2"));
+        assert!(second
+            .recovered_from
+            .unwrap()
+            .ends_with("state.json.corrupt-2"));
         assert!(b1.exists());
     }
 
@@ -212,14 +238,21 @@ mod tests {
         assert_eq!(s.version, VERSION);
         assert_eq!(s.next_id, 7);
         assert_eq!(s.settings.focus_min, 40);
-        assert_eq!(s.settings.short_break_min, Settings::default().short_break_min);
+        assert_eq!(
+            s.settings.short_break_min,
+            Settings::default().short_break_min
+        );
         assert!(s.tasks.is_empty());
     }
 
     #[test]
     fn newer_version_loads_best_effort() {
         let dir = tempdir().unwrap();
-        fs::write(dir.path().join("state.json"), r#"{"version":9,"next_id":3}"#).unwrap();
+        fs::write(
+            dir.path().join("state.json"),
+            r#"{"version":9,"next_id":3}"#,
+        )
+        .unwrap();
         let s = load_state(dir.path()).state;
         assert_eq!(s.version, 9);
         assert_eq!(s.next_id, 3);
@@ -228,7 +261,10 @@ mod tests {
     #[test]
     fn leftover_tmp_file_does_not_break_loading_or_saving() {
         let dir = tempdir().unwrap();
-        let mut p = Persisted { next_id: 5, ..Persisted::default() };
+        let mut p = Persisted {
+            next_id: 5,
+            ..Persisted::default()
+        };
         save_state(dir.path(), &p).unwrap();
         fs::write(dir.path().join("state.json.tmp"), "{ half").unwrap();
         assert_eq!(load_state(dir.path()).state.next_id, 5);
@@ -252,7 +288,8 @@ mod tests {
         append_session(dir.path(), &session(1)).unwrap();
         let path = dir.path().join("sessions.jsonl");
         let mut f = OpenOptions::new().append(true).open(&path).unwrap();
-        f.write_all(b"\n   \nnot json\n{\"start_ms\":5,\"end_").unwrap();
+        f.write_all(b"\n   \nnot json\n{\"start_ms\":5,\"end_")
+            .unwrap();
         drop(f);
         assert_eq!(load_sessions(dir.path()), vec![session(1)]);
     }
@@ -272,8 +309,20 @@ mod tests {
     #[test]
     fn session_lines_with_missing_optional_fields_load() {
         let dir = tempdir().unwrap();
-        fs::write(dir.path().join("sessions.jsonl"), "{\"start_ms\":1,\"end_ms\":2}\n").unwrap();
+        fs::write(
+            dir.path().join("sessions.jsonl"),
+            "{\"start_ms\":1,\"end_ms\":2}\n",
+        )
+        .unwrap();
         let got = load_sessions(dir.path());
-        assert_eq!(got, vec![Session { start_ms: 1, end_ms: 2, task_id: None, subject: None }]);
+        assert_eq!(
+            got,
+            vec![Session {
+                start_ms: 1,
+                end_ms: 2,
+                task_id: None,
+                subject: None
+            }]
+        );
     }
 }

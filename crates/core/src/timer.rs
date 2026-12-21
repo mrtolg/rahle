@@ -302,7 +302,11 @@ mod tests {
             now += 25 * M;
             let ev = t.tick(now, &c);
             assert_eq!(sessions(&ev).len(), 1);
-            let expect_next = if round == 4 { Phase::LongBreak } else { Phase::ShortBreak };
+            let expect_next = if round == 4 {
+                Phase::LongBreak
+            } else {
+                Phase::ShortBreak
+            };
             assert_eq!(ended(&ev), Some((Phase::Focus, expect_next)));
             assert_eq!(t.state().cycle, round);
             assert_eq!(t.state().status, Status::Idle);
@@ -341,7 +345,12 @@ mod tests {
         let ev = t.pause(10 * M);
         assert_eq!(
             sessions(&ev),
-            vec![&Session { start_ms: 0, end_ms: 10 * M, task_id: Some(1), subject: None }]
+            vec![&Session {
+                start_ms: 0,
+                end_ms: 10 * M,
+                task_id: Some(1),
+                subject: None
+            }]
         );
         let s = t.state();
         assert_eq!(s.status, Status::Paused);
@@ -358,7 +367,12 @@ mod tests {
         let ev = t.tick(115 * M, &c);
         assert_eq!(
             sessions(&ev),
-            vec![&Session { start_ms: 100 * M, end_ms: 115 * M, task_id: Some(1), subject: None }]
+            vec![&Session {
+                start_ms: 100 * M,
+                end_ms: 115 * M,
+                task_id: Some(1),
+                subject: None
+            }]
         );
     }
 
@@ -656,7 +670,12 @@ mod tests {
         let ev = b.tick(1_000 + 90 * M, &c);
         assert_eq!(
             sessions(&ev),
-            vec![&Session { start_ms: 1_000, end_ms: 1_000 + 25 * M, task_id: Some(6), subject: None }]
+            vec![&Session {
+                start_ms: 1_000,
+                end_ms: 1_000 + 25 * M,
+                task_id: Some(6),
+                subject: None
+            }]
         );
         assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
     }

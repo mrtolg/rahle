@@ -118,6 +118,20 @@ pub enum WindowMode {
     Mini,
 }
 
+/// How the large display draws its digits.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockFace {
+    #[default]
+    Plain,
+    /// Split-flap cards.
+    Flip,
+    /// Digits that roll like an odometer.
+    Roll,
+    /// The time written out in words.
+    Words,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
@@ -131,6 +145,10 @@ pub struct Settings {
     pub auto_advance: bool,
     pub hour24: bool,
     pub show_seconds: bool,
+    pub clock_face: ClockFace,
+    /// While a phase is running or paused, the large display shows the timer
+    /// instead of the time of day.
+    pub hero_timer: bool,
     pub sound: SoundKind,
     /// 0.0 to 1.0
     pub volume: f64,
@@ -160,6 +178,8 @@ impl Default for Settings {
             auto_advance: false,
             hour24: true,
             show_seconds: false,
+            clock_face: ClockFace::Plain,
+            hero_timer: false,
             sound: SoundKind::Off,
             volume: 0.4,
             duck_on_break: true,
@@ -190,6 +210,12 @@ pub struct SubjectTotal {
     pub focus_ms: Ms,
 }
 
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct TaskTotal {
+    pub task_id: Id,
+    pub focus_ms: Ms,
+}
+
 /// Finished sessions only. While focus is running the UI adds
 /// `now - segment_started_at_ms` itself.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -199,6 +225,8 @@ pub struct DayStats {
     pub spans: Vec<Span>,
     /// Largest first. Sessions without a subject are left out.
     pub by_subject: Vec<SubjectTotal>,
+    /// Time per task today, in first-seen order.
+    pub by_task: Vec<TaskTotal>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
