@@ -8,7 +8,7 @@ import { exePath, launch, removeDir, scratchDir } from './app.mjs';
 
 const PORT = 9344;
 
-test('first run, a task, the timer, and a restart', { skip: process.platform !== 'win32' && 'needs WebView2' }, async (t) => {
+test('first run, a task, the timer, and a restart', { skip: process.platform !== 'win32' && 'needs WebView2', timeout: 180_000 }, async (t) => {
   const options = { exe: exePath(), dataDir: scratchDir('data'), profileDir: scratchDir('profile'), port: PORT };
   let app = await launch(options);
   t.after(async () => {

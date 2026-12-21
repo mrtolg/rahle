@@ -1,7 +1,7 @@
 // Starts the debug build against a scratch data folder and drives its window
 // over the WebView2 debugging port. Windows only: WKWebView has no such port.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,7 +14,9 @@ export function exePath() {
   return exe;
 }
 
-export const scratchDir = (name) => mkdtempSync(join(tmpdir(), `rahle-${name}-`));
+// The temp folder can come back as a short 8.3 path (RUNNER~1 on CI), which Chromium
+// does not accept as a profile folder; realpath gives the long one.
+export const scratchDir = (name) => mkdtempSync(join(realpathSync.native(tmpdir()), `rahle-${name}-`));
 
 export function removeDir(dir) {
   // WebView2 lets go of its files a moment after the app is gone.
@@ -39,14 +41,22 @@ export async function launch({ exe, dataDir, profileDir, port }) {
 
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr += chunk; });
+  // WebView2's own processes inherit the pipe and outlive the app, so it has
+  // to be closed by hand or Node never exits.
+  const stop = () => {
+    child.kill();
+    child.stderr.destroy();
+  };
 
   // A cold WebView2 on a CI machine can take most of a minute to open its port.
   let socket;
+  let seen = 'nothing answered on the debugging port';
   for (let attempt = 0; attempt < 300 && !socket && child.exitCode === null; attempt++) {
     await sleep(200);
     try {
       const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       const page = targets.find((t) => t.type === 'page');
+      seen = `debugging targets: ${JSON.stringify(targets.map((t) => t.type))}`;
       if (page) socket = new WebSocket(page.webSocketDebuggerUrl);
     } catch {
       // The port isn't open yet.
@@ -54,8 +64,8 @@ export async function launch({ exe, dataDir, profileDir, port }) {
   }
   if (!socket) {
     const state = child.exitCode === null ? 'still running' : `exited with code ${child.exitCode}`;
-    child.kill();
-    throw new Error(`the app window never appeared (app ${state})\n${stderr.slice(-2000)}`);
+    stop();
+    throw new Error(`the app window never appeared (app ${state}; ${seen})\n${stderr.slice(-2000)}`);
   }
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
@@ -117,7 +127,7 @@ export async function launch({ exe, dataDir, profileDir, port }) {
     async close() {
       socket.close();
       const gone = new Promise((resolve) => child.once('exit', resolve));
-      child.kill();
+      stop();
       await gone;
     },
   };
