@@ -1,0 +1,245 @@
+//! Shared data types. These serialize to the JSON the UI receives, so field
+//! names and enum spellings here are the Rust <-> UI contract.
+
+use serde::{Deserialize, Serialize};
+
+/// Unix time in milliseconds, UTC.
+pub type Ms = i64;
+pub type Id = u64;
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    #[default]
+    Focus,
+    ShortBreak,
+    LongBreak,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// The phase has not been started yet; `start` begins it.
+    #[default]
+    Idle,
+    Running,
+    Paused,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TimerMode {
+    /// Fixed-length focus phases that count down.
+    #[default]
+    Pomodoro,
+    /// Focus counts up with no end; the break is a fifth of the time worked.
+    Flow,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct TimerState {
+    pub phase: Phase,
+    pub status: Status,
+    /// Mode the current phase was started in. A settings change applies from
+    /// the next phase.
+    pub mode: TimerMode,
+    /// Set while a countdown phase is running.
+    pub ends_at_ms: Option<Ms>,
+    /// Time left in a countdown phase that is idle or paused.
+    pub remaining_ms: Option<Ms>,
+    /// Start of the current running stretch; None unless running.
+    pub segment_started_at_ms: Option<Ms>,
+    /// Time already run in this phase before the current stretch.
+    pub elapsed_ms: Ms,
+    /// Focus phases completed since the last long break or reset.
+    pub cycle: u32,
+    pub task_id: Option<Id>,
+}
+
+/// One uninterrupted stretch of focus. A pause ends a session and resuming
+/// starts another.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Session {
+    pub start_ms: Ms,
+    pub end_ms: Ms,
+    #[serde(default)]
+    pub task_id: Option<Id>,
+    #[serde(default)]
+    pub subject: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Task {
+    pub id: Id,
+    pub title: String,
+    /// Matched against `Deadline::title` (case-insensitive) for pacing.
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub done: bool,
+    #[serde(default)]
+    pub done_at_ms: Option<Ms>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Deadline {
+    pub id: Id,
+    pub title: String,
+    pub at_ms: Ms,
+    /// Total hours the user wants to study for this before `at_ms`.
+    #[serde(default)]
+    pub target_hours: Option<f64>,
+    pub created_at_ms: Ms,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Note {
+    pub id: Id,
+    pub text: String,
+    pub at_ms: Ms,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundKind {
+    #[default]
+    Off,
+    Brown,
+    Pink,
+    Rain,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowMode {
+    #[default]
+    Board,
+    Mini,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Settings {
+    pub timer_mode: TimerMode,
+    pub focus_min: u32,
+    pub short_break_min: u32,
+    pub long_break_min: u32,
+    /// A long break follows every this many focus phases.
+    pub long_every: u32,
+    /// Start the next phase without waiting for the user.
+    pub auto_advance: bool,
+    pub hour24: bool,
+    pub show_seconds: bool,
+    pub sound: SoundKind,
+    /// 0.0 to 1.0
+    pub volume: f64,
+    pub duck_on_break: bool,
+    pub chime: bool,
+    pub notify: bool,
+    pub idle_check: bool,
+    pub idle_minutes: u32,
+    pub night_dim: bool,
+    pub break_scene: bool,
+    pub best_hours: bool,
+    pub autostart: bool,
+    pub window_mode: WindowMode,
+    /// Local hours the day line spans, e.g. 7 to 24.
+    pub day_start_hour: u32,
+    pub day_end_hour: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            timer_mode: TimerMode::Pomodoro,
+            focus_min: 25,
+            short_break_min: 5,
+            long_break_min: 15,
+            long_every: 4,
+            auto_advance: false,
+            hour24: true,
+            show_seconds: false,
+            sound: SoundKind::Off,
+            volume: 0.4,
+            duck_on_break: true,
+            chime: true,
+            notify: true,
+            idle_check: true,
+            idle_minutes: 10,
+            night_dim: true,
+            break_scene: false,
+            best_hours: false,
+            autostart: false,
+            window_mode: WindowMode::Board,
+            day_start_hour: 7,
+            day_end_hour: 24,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Span {
+    pub start_ms: Ms,
+    pub end_ms: Ms,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct SubjectTotal {
+    pub subject: String,
+    pub focus_ms: Ms,
+}
+
+/// Finished sessions only. While focus is running the UI adds
+/// `now - segment_started_at_ms` itself.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct DayStats {
+    pub focus_ms: Ms,
+    /// Session spans clipped to the day, in start order, for the day line.
+    pub spans: Vec<Span>,
+    /// Largest first. Sessions without a subject are left out.
+    pub by_subject: Vec<SubjectTotal>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct WeekStats {
+    /// Monday first.
+    pub days_ms: [Ms; 7],
+    pub total_ms: Ms,
+    /// Consecutive days with any focus, ending today; if today has none yet,
+    /// ending yesterday.
+    pub streak_days: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Pace {
+    pub deadline_id: Id,
+    /// Target minus everything studied for this subject since the deadline
+    /// was created, floored at zero.
+    pub remaining_ms: Ms,
+    /// What today's share has to be to finish on time.
+    pub needed_today_ms: Ms,
+    pub done_today_ms: Ms,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BestHours {
+    /// Local hour, inclusive start and exclusive end of a two-hour window.
+    pub start_hour: u32,
+    pub end_hour: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Snapshot {
+    pub settings: Settings,
+    pub timer: TimerState,
+    pub tasks: Vec<Task>,
+    pub deadlines: Vec<Deadline>,
+    pub notes: Vec<Note>,
+    pub today: DayStats,
+    pub week: WeekStats,
+    pub pace: Vec<Pace>,
+    pub best_hours: Option<BestHours>,
+    pub now_ms: Ms,
+    pub utc_offset_min: i32,
+}
