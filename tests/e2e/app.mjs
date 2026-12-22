@@ -114,7 +114,17 @@ export async function launch({ exe, dataDir, profileDir }) {
   }
 
   async function click(selector) {
-    const at = await page(`const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+    // The board glides when the lists come and go; a click aimed mid-move misses, so wait until the target rests.
+    const at = await page(`
+      const centre = () => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+      let at = centre();
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        const now = centre();
+        if (now.x === at.x && now.y === at.y) break;
+        at = now;
+      }
+      return at;`);
     for (const type of ['mousePressed', 'mouseReleased']) {
       await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
     }
