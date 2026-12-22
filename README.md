@@ -15,9 +15,12 @@ Rahle is a Tauri app: the timer, statistics and storage are plain Rust, and the 
 - Keeps today's tasks. Type `Türev alıştırmaları @Matematik` to give a task a subject; a session started on a task counts toward both.
 - Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today.
 - Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams.
-- Plays brown noise, pink noise or rain, generated in the app.
+- Leaves only the clock on screen while a focus session runs. Move the pointer and everything else comes back for a moment.
+- Plays recordings of rain, a wood fire, a stream, waves, wind, birds, crickets, a café or a train, or brown and pink noise generated in the app. The recordings are public domain; [CREDITS.md](ui/sounds/CREDITS.md) says where each one comes from.
+- Keeps a study log: each day's sessions with their times, tasks and subjects, week by week.
+- Comments on the log with a handful of fixed rules, for example when an exam is getting less time than it needs, or when you have worked for long without a break. The rules run on the computer; no AI service is involved.
 - Takes a parking note when something crosses your mind mid-session, and lists the notes at the break.
-- Asks whether you are still working after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away.
+- Asks whether you were still working when you come back after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away.
 - Shrinks to a small always-on-top strip with the time and the time left.
 - Walks through the look, the plan, and notifications and sound on first run.
 
@@ -56,7 +59,10 @@ Nobody has used it on a real Mac yet, so the mini window, full screen, sound and
 | G | Show or hide tasks and exams |
 | N | Parking note |
 | Y | Change the clock face |
-| I | This week |
+| I | Study log |
+| H | Only the clock during focus, on or off |
+| A | Sounds |
+| ↑, ↓ | Sound level |
 | M, F | Mini window, full screen |
 | , | Settings |
 | Ctrl+Alt+P | Start or pause from any app |
