@@ -160,7 +160,7 @@ pub enum Accent {
 #[serde(rename_all = "snake_case")]
 pub enum ListsMode {
     Always,
-    /// Hidden while a focus phase is running.
+    /// Hidden while the timer is running, in a focus phase or a break.
     #[default]
     Idle,
     Hidden,

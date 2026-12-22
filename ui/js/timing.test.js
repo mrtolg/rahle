@@ -78,7 +78,14 @@ test('lists follow their setting', () => {
   assert.equal(listsVisible({ lists: 'idle' }, timer()), true);
   assert.equal(listsVisible({ lists: 'idle' }, focusing), false);
   assert.equal(listsVisible({ lists: 'idle' }, timer({ status: 'paused' })), true);
-  assert.equal(listsVisible({ lists: 'idle' }, timer({ phase: 'short_break', status: 'running' })), true);
+});
+
+test('lists stay out of the way while a break runs, too', () => {
+  const onBreak = (phase, status) => timer({ phase, status });
+  assert.equal(listsVisible({ lists: 'idle' }, onBreak('short_break', 'running')), false);
+  assert.equal(listsVisible({ lists: 'idle' }, onBreak('long_break', 'running')), false);
+  assert.equal(listsVisible({ lists: 'idle' }, onBreak('short_break', 'idle')), true);
+  assert.equal(listsVisible({ lists: 'always' }, onBreak('short_break', 'running')), true);
 });
 
 test('the user’s own choice wins over the setting', () => {

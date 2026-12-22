@@ -3,5 +3,5 @@
 export const THEMES = [['system', 'Sistemle aynı'], ['light', 'Açık'], ['dark', 'Koyu']];
 export const ACCENTS = [['amber', 'Kehribar'], ['blue', 'Mavi'], ['teal', 'Turkuaz'], ['green', 'Yeşil'], ['purple', 'Mor'], ['graphite', 'Grafit']];
 export const FACE_NAMES = [['plain', 'Yalın'], ['flip', 'Yaprak'], ['roll', 'Kayan'], ['words', 'Sözle']];
-export const LISTS = [['always', 'Hep görünsün'], ['idle', 'Odak sürerken gizle'], ['hidden', 'Gizli kalsın']];
+export const LISTS = [['always', 'Hep görünsün'], ['idle', 'Sayaç çalışırken gizle'], ['hidden', 'Gizli kalsın']];
 export const SOUNDS = [['off', 'Kapalı'], ['brown', 'Kahverengi gürültü'], ['pink', 'Pembe gürültü'], ['rain', 'Yağmur']];

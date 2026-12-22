@@ -46,6 +46,6 @@ export function createTimerReader() {
  * show or hide, which wins until the timer changes state.
  */
 export function listsVisible(settings, timer, override = null) {
-  const focusing = timer.phase === 'focus' && timer.status === 'running';
-  return override ?? (settings.lists === 'always' || (settings.lists === 'idle' && !focusing));
+  const running = timer.status === 'running';
+  return override ?? (settings.lists === 'always' || (settings.lists === 'idle' && !running));
 }
