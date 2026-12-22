@@ -29,12 +29,12 @@ export function writeSampleData(dir, { now = Date.now(), settings = {} } = {}) {
   // Minutes before now: [start, end, task].
   const today = [[-170, -145, 1], [-138, -113, 1], [-100, -75, 2], [-66, -58, 2], [-50, -25, 1], [-15, -3, 2]];
   const earlier = [1, 2, 3, 5, 6].flatMap((days) => [[-days * 1440 - 200, -days * 1440 - 200 + 30 * days, 1 + (days % 2)]]);
-  const subjectOf = (id) => tasks.find((t) => t.id === id).subject;
   const lines = [...earlier, ...today].map(([start, end, task]) => JSON.stringify({
     start_ms: now + start * MIN,
     end_ms: now + end * MIN,
     task_id: task,
-    subject: subjectOf(task),
+    task: tasks.find((t) => t.id === task).title,
+    subject: tasks.find((t) => t.id === task).subject,
   }));
   writeFileSync(join(dir, 'sessions.jsonl'), `${lines.join('\n')}\n`);
 }

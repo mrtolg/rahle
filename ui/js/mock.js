@@ -5,12 +5,18 @@ const DAY = 24 * HOUR;
 
 export const DEFAULTS = {
   timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, long_every: 4,
-  auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, quiet_focus: false, theme: 'system', accent: 'amber', lists: 'idle', sound: 'off', volume: 0.4,
+  auto_advance: false, hour24: true, show_seconds: false, clock_face: 'plain', hero_timer: false, quiet_focus: true, theme: 'system', accent: 'amber', lists: 'idle', sound: 'off', volume: 0.4,
   duck_on_break: true, chime: true, notify: true, idle_check: true, idle_minutes: 10,
-  night_dim: true, break_scene: false, best_hours: false, autostart: false,
+  night_dim: true, break_scene: false, remarks: true, autostart: false,
   window_mode: 'board', day_start_hour: 0, day_end_hour: 24,
   setup_done: false,
 };
+
+const REMARKS = [
+  { kind: 'exam_behind', title: 'Fizik II', needed_ms: 168 * MIN, average_ms: 35 * MIN },
+  { kind: 'versus_usual', today_ms: 55 * MIN, usual_ms: 95 * MIN },
+  { kind: 'best_hours', start_hour: 20, end_hour: 22, percent: 40 },
+];
 
 const freshTimer = () => ({
   phase: 'focus', status: 'idle', mode: 'pomodoro', ends_at_ms: null, remaining_ms: null,
@@ -42,8 +48,8 @@ export function createMock() {
     ],
     notes: [],
     sessions: [
-      { start_ms: now0 - 3 * HOUR, end_ms: now0 - 3 * HOUR + 25 * MIN, task_id: 1, subject: 'Lineer cebir' },
-      { start_ms: now0 - 90 * MIN, end_ms: now0 - 60 * MIN, task_id: 2, subject: 'Fizik II' },
+      { start_ms: now0 - 3 * HOUR, end_ms: now0 - 3 * HOUR + 25 * MIN, task_id: 1, task: 'Lineer cebir, 3. bölüm', subject: 'Lineer cebir' },
+      { start_ms: now0 - 90 * MIN, end_ms: now0 - 60 * MIN, task_id: 2, task: 'Fizik problemleri', subject: 'Fizik II' },
     ],
     pastWeekMin: [90, 120, 45, 150, 60, 0, 0],
   };
@@ -92,15 +98,43 @@ export function createMock() {
       },
       week: { days_ms, total_ms: days_ms.reduce((a, b) => a + b, 0), streak_days },
       pace,
-      best_hours: null,
+      remarks: s.settings.remarks ? REMARKS : [],
       now_ms: now,
       utc_offset_min: -new Date(now).getTimezoneOffset(),
     };
   }
 
+  function history(weeksBack) {
+    const d = new Date(startOfDay(Date.now()));
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * weeksBack);
+    const days = s.pastWeekMin.map((minutes, i) => {
+      const start_ms = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i).getTime();
+      const isToday = start_ms === startOfDay(Date.now());
+      const past = start_ms < Date.now() && !isToday && minutes > 0;
+      const entries = isToday ? s.sessions.filter((x) => x.start_ms >= start_ms)
+        : past ? [
+          { start_ms: start_ms + 9.5 * HOUR, end_ms: start_ms + 9.5 * HOUR + minutes * MIN * 0.6, task: 'Seriler, alıştırmalar', subject: 'Matematik' },
+          { start_ms: start_ms + 14 * HOUR, end_ms: start_ms + 14 * HOUR + minutes * MIN * 0.4, task: null, subject: null },
+        ] : [];
+      const subjects = {};
+      for (const e of entries) if (e.subject) subjects[e.subject] = (subjects[e.subject] ?? 0) + e.end_ms - e.start_ms;
+      return {
+        start_ms, entries,
+        focus_ms: entries.reduce((sum, e) => sum + e.end_ms - e.start_ms, 0),
+        longest_ms: Math.max(0, ...entries.map((e) => e.end_ms - e.start_ms)),
+        by_subject: Object.entries(subjects).map(([subject, focus_ms]) => ({ subject, focus_ms })).sort((a, b) => b.focus_ms - a.focus_ms),
+        done: isToday ? s.tasks.filter((t) => t.done).map((t) => t.title) : past ? ['Ödev 4'] : [],
+      };
+    });
+    return {
+      week: { days, total_ms: days.reduce((sum, x) => sum + x.focus_ms, 0), has_earlier: weeksBack < 3 },
+      remarks: s.settings.remarks ? REMARKS : [],
+    };
+  }
+
   function addSession(start, end) {
     const task = s.tasks.find((t) => t.id === s.timer.task_id);
-    if (end - start > 1000) s.sessions.push({ start_ms: start, end_ms: end, task_id: task?.id ?? null, subject: task?.subject ?? null });
+    if (end - start > 1000) s.sessions.push({ start_ms: start, end_ms: end, task_id: task?.id ?? null, task: task?.title ?? null, subject: task?.subject ?? null });
   }
 
   function begin(taskId) {
@@ -154,6 +188,7 @@ export function createMock() {
 
   const commands = {
     get_snapshot: () => snapshot(),
+    get_history: ({ weeksBack }) => history(weeksBack),
     timer_start: ({ taskId }) => begin(taskId),
     timer_pause: () => halt(),
     timer_resume: () => begin(null),
@@ -196,7 +231,7 @@ export function createMock() {
       const fn = commands[cmd];
       if (!fn) throw new Error(`unknown command ${cmd}`);
       const result = fn(args);
-      if (cmd !== 'get_snapshot') emit('snapshot', snapshot());
+      if (!cmd.startsWith('get_')) emit('snapshot', snapshot());
       return result;
     },
     listen(name, cb) {

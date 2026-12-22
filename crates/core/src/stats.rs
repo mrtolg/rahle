@@ -26,7 +26,7 @@ pub fn day_start_ms(day: i64, offset_min: i32) -> Ms {
 }
 
 /// The part of the session inside `[from, to)`, if any.
-fn clip(s: &Session, from: Ms, to: Ms) -> Option<Span> {
+pub(crate) fn clip(s: &Session, from: Ms, to: Ms) -> Option<Span> {
     let start_ms = s.start_ms.max(from);
     let end_ms = s.end_ms.min(to);
     (end_ms > start_ms).then_some(Span {
@@ -41,7 +41,7 @@ fn clipped_to_day(s: &Session, day: i64, offset_min: i32) -> Option<Span> {
     clip(s, start, start + DAY_MS)
 }
 
-fn same_subject(a: &str, b: &str) -> bool {
+pub(crate) fn same_subject(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
@@ -114,9 +114,14 @@ fn focus_days(sessions: &[Session], offset_min: i32) -> BTreeSet<i64> {
     days
 }
 
-pub fn week_stats(sessions: &[Session], today: i64, offset_min: i32) -> WeekStats {
+/// Monday of the week `day` is in.
+pub(crate) fn monday_of(day: i64) -> i64 {
     // 1970-01-01 (day 0) was a Thursday, three days after Monday.
-    let monday = today - (today + 3).rem_euclid(7);
+    day - (day + 3).rem_euclid(7)
+}
+
+pub fn week_stats(sessions: &[Session], today: i64, offset_min: i32) -> WeekStats {
+    let monday = monday_of(today);
     let mut days_ms = [0; 7];
     for (i, slot) in days_ms.iter_mut().enumerate() {
         *slot = day_stats(sessions, monday + i as i64, offset_min).focus_ms;
@@ -175,6 +180,11 @@ pub fn pace(deadlines: &[Deadline], sessions: &[Session], now: Ms, offset_min: i
         .collect()
 }
 
+/// Rounded share of `part` in `whole`, which must not be zero.
+pub(crate) fn percent_of(part: Ms, whole: Ms) -> u32 {
+    ((part * 100 + whole / 2) / whole) as u32
+}
+
 pub fn best_hours(sessions: &[Session], now: Ms, offset_min: i32) -> Option<BestHours> {
     let today = local_day(now, offset_min);
     let from = day_start_ms(today - (BEST_HOURS_LOOKBACK_DAYS - 1), offset_min);
@@ -207,16 +217,20 @@ pub fn best_hours(sessions: &[Session], now: Ms, offset_min: i32) -> Option<Best
     Some(BestHours {
         start_hour: best.0 as u32,
         end_hour: best.0 as u32 + 2,
+        percent: percent_of(best.1, per_hour.iter().sum()),
     })
 }
 
-/// Drops tasks that were completed on a local day before `today`.
-pub fn rollover_tasks(tasks: &mut Vec<Task>, today: i64, offset_min: i32) {
-    tasks.retain(|t| {
-        !(t.done
+/// Takes the tasks that were completed on a local day before `today` off the
+/// list and returns them.
+pub fn rollover_tasks(tasks: &mut Vec<Task>, today: i64, offset_min: i32) -> Vec<Task> {
+    let (gone, kept) = tasks.drain(..).partition(|t| {
+        t.done
             && t.done_at_ms
-                .is_some_and(|at| local_day(at, offset_min) < today))
+                .is_some_and(|at| local_day(at, offset_min) < today)
     });
+    *tasks = kept;
+    gone
 }
 
 #[cfg(test)]
@@ -231,6 +245,7 @@ mod tests {
             start_ms: start,
             end_ms: end,
             task_id: None,
+            task: None,
             subject: subject.map(str::to_string),
         }
     }
@@ -576,7 +591,8 @@ mod tests {
             best_hours(&s, 20 * D + 18 * H, 0),
             Some(BestHours {
                 start_hour: 8,
-                end_hour: 10
+                end_hour: 10,
+                percent: 88,
             })
         );
     }
@@ -624,7 +640,8 @@ mod tests {
             best_hours(&s, 20 * D + 23 * H + 30 * MIN_MS, 0),
             Some(BestHours {
                 start_hour: 22,
-                end_hour: 24
+                end_hour: 24,
+                percent: 100,
             })
         );
     }
@@ -648,9 +665,10 @@ mod tests {
             task(4, true, None),
             task(5, false, Some(3 * D)),
         ];
-        rollover_tasks(&mut tasks, 10, 0);
-        let ids: Vec<_> = tasks.iter().map(|t| t.id).collect();
-        assert_eq!(ids, [1, 3, 4, 5]);
+        let gone = rollover_tasks(&mut tasks, 10, 0);
+        let ids = |tasks: &[Task]| tasks.iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(&tasks), [1, 3, 4, 5]);
+        assert_eq!(ids(&gone), [2], "what leaves the list goes to the history");
     }
 
     #[test]

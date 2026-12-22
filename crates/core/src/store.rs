@@ -2,7 +2,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use crate::model::{Deadline, Id, Note, Session, Settings, Task, TimerState};
 
@@ -10,6 +10,7 @@ pub const VERSION: u32 = 1;
 
 const STATE_FILE: &str = "state.json";
 const SESSIONS_FILE: &str = "sessions.jsonl";
+const DONE_FILE: &str = "done.jsonl";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -98,17 +99,41 @@ pub fn save_state(dir: &Path, state: &Persisted) -> io::Result<()> {
 }
 
 pub fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
+    append_line(dir, SESSIONS_FILE, session)
+}
+
+pub fn load_sessions(dir: &Path) -> Vec<Session> {
+    load_lines(dir, SESSIONS_FILE)
+}
+
+/// Archives a finished task that is leaving the list.
+pub fn append_done(dir: &Path, task: &Task) -> io::Result<()> {
+    append_line(dir, DONE_FILE, task)
+}
+
+pub fn load_done(dir: &Path) -> Vec<Task> {
+    let mut tasks: Vec<Task> = Vec::new();
+    for task in load_lines::<Task>(dir, DONE_FILE) {
+        // Written twice when the app stops before the shortened list is saved.
+        if !tasks.contains(&task) {
+            tasks.push(task);
+        }
+    }
+    tasks
+}
+
+fn append_line<T: Serialize>(dir: &Path, file: &str, value: &T) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let mut file = OpenOptions::new()
         .read(true)
         .append(true)
         .create(true)
-        .open(dir.join(SESSIONS_FILE))?;
+        .open(dir.join(file))?;
 
-    let mut line = serde_json::to_vec(session)?;
+    let mut line = serde_json::to_vec(value)?;
     line.push(b'\n');
     // A crash can leave a last line without its newline; start on a fresh line so
-    // the new session is not glued onto the broken one.
+    // the new entry is not glued onto the broken one.
     if file.metadata()?.len() > 0 {
         let mut last = [0u8; 1];
         file.seek(SeekFrom::End(-1))?;
@@ -120,8 +145,8 @@ pub fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
     file.write_all(&line)
 }
 
-pub fn load_sessions(dir: &Path) -> Vec<Session> {
-    let Ok(file) = File::open(dir.join(SESSIONS_FILE)) else {
+fn load_lines<T: DeserializeOwned>(dir: &Path, file: &str) -> Vec<T> {
+    let Ok(file) = File::open(dir.join(file)) else {
         return Vec::new();
     };
     BufReader::new(file)
@@ -142,6 +167,7 @@ mod tests {
             start_ms: start,
             end_ms: start + 1000,
             task_id: Some(2),
+            task: Some("Chapter 3".into()),
             subject: Some("Math".into()),
         }
     }
@@ -336,8 +362,28 @@ mod tests {
                 start_ms: 1,
                 end_ms: 2,
                 task_id: None,
+                task: None,
                 subject: None
             }]
         );
+    }
+
+    #[test]
+    fn finished_tasks_are_kept_once_each() {
+        let dir = tempdir().unwrap();
+        let done = |id, at| Task {
+            id,
+            title: "özet".into(),
+            subject: Some("Olasılık".into()),
+            done: true,
+            done_at_ms: Some(at),
+        };
+        assert!(load_done(dir.path()).is_empty());
+        append_done(dir.path(), &done(1, 10)).unwrap();
+        append_done(dir.path(), &done(2, 20)).unwrap();
+        // The app can stop after writing the history and before saving the
+        // list, and then archives the same task again on the next start.
+        append_done(dir.path(), &done(1, 10)).unwrap();
+        assert_eq!(load_done(dir.path()), [done(1, 10), done(2, 20)]);
     }
 }

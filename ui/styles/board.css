@@ -147,10 +147,59 @@ input[type="range"] { accent-color: var(--fg); }
 .dateline { display: flex; align-items: baseline; gap: 0.9em; color: var(--muted); font-size: 1.1rem; }
 #top-time { color: var(--fg); font-weight: 500; }
 .tools { display: flex; align-items: center; gap: 0.35rem; }
-.tools label { display: inline-flex; align-items: center; }
-.tools select { background: none; color: var(--muted); cursor: pointer; }
-.tools select:hover { color: var(--fg); background: var(--hover); }
-.tools input[type="range"] { width: 5.5rem; margin-inline: 0.3rem; }
+
+/* Ambient sound */
+
+.snd-button { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; anchor-name: --sound-button; }
+.snd-button svg { width: 18px; height: 18px; }
+.snd-button.muted .waves { display: none; }
+.snd-panel { position-anchor: --sound-button; position-area: bottom span-left; position-try-fallbacks: flip-inline; width: min(25rem, 94vw); }
+.snd-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem; }
+.snd-tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.35rem;
+  min-height: 5rem;
+  padding: 0.7rem 0.2rem 0.4rem;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color 120ms, color 120ms;
+}
+.snd-tile svg { width: 1.6rem; height: 1.6rem; stroke-width: 1.25; }
+.snd-tile:hover { background: var(--hover); color: var(--fg); }
+.snd-tile[aria-pressed="true"] { background: var(--field); color: var(--fg); font-weight: 600; }
+.snd-tile[aria-pressed="true"] svg { color: var(--focus); }
+.snd-level { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.6rem; padding: 0.75rem 0.5rem 0.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--small); }
+.snd-level output { min-width: 2.8em; text-align: right; }
+.snd-level input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.snd-level input::-webkit-slider-runnable-track {
+  height: 0.4rem;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--fg) calc(var(--v, 0) * 100%), var(--track) 0);
+}
+.snd-level input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: -0.45rem;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--raised) 94%, var(--fg));
+}
 
 /* Hero */
 
@@ -186,6 +235,7 @@ input[type="range"] { accent-color: var(--fg); }
 .cycle li.now { border-color: var(--phase); }
 
 .task-now { min-height: 1.6em; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15rem; color: var(--muted); }
+html[data-phase="break"] .task-now { max-width: 44rem; white-space: normal; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.4rem; margin-top: 0.3rem; }
 
 .hero:has(.scene:not([hidden])) { --below: 18.5rem; }
@@ -284,12 +334,10 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 .date-button { anchor-name: --date-button; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date-button.empty { color: var(--muted); }
 
-.cal {
-  position-anchor: --date-button;
-  position-area: top span-right;
-  position-try-fallbacks: flip-block, flip-inline;
+.cal { position-anchor: --date-button; position-area: top span-right; position-try-fallbacks: flip-block, flip-inline; width: 19rem; }
+
+.pop {
   inset: auto;
-  width: 19rem;
   margin: 0.4rem 0;
   padding: 0.75rem;
   border: 0;
@@ -301,13 +349,13 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
   transform: translateY(0.3rem);
   transition: opacity 140ms, transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
 }
-.cal:popover-open { opacity: 1; transform: none; }
-/* Without anchor positioning (WebKit before 26) the calendar opens in the middle of the window. */
+.pop:popover-open { opacity: 1; transform: none; }
+/* Without anchor positioning (WebKit before 26) these open in the middle of the window. */
 @supports not (position-area: top) {
-  .cal { inset: 0; margin: auto; }
+  .pop { inset: 0; margin: auto; }
 }
 @starting-style {
-  .cal:popover-open { opacity: 0; transform: translateY(0.3rem); }
+  .pop:popover-open { opacity: 0; transform: translateY(0.3rem); }
 }
 .cal-head { display: flex; align-items: center; gap: 0.15rem; padding-left: 0.5rem; }
 .cal-title { flex: 1; font-weight: 600; }
@@ -402,11 +450,36 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 .field input[type="checkbox"]:checked { background: var(--fg); }
 .field input[type="checkbox"]:checked::before { transform: translateX(1.1rem); }
 
-/* Week sheet */
+/* Study log */
 
-.figure { font: 600 2.6rem / 1.1 var(--font-display); letter-spacing: -0.01em; }
-#week-sheet .week-chart { height: 9rem; margin-top: 1.25rem; }
-.stat-line { display: flex; flex-wrap: wrap; gap: 0.15rem 1.25rem; margin: 0.9rem 0 1.5rem; color: var(--muted); }
+.wk-nav { display: flex; align-items: center; gap: 0.35rem; margin-left: -0.35rem; color: var(--muted); }
+.wk-nav svg { width: 16px; height: 16px; }
+.wk-nav span { min-width: 7.5rem; text-align: center; }
+.wk-nav button:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
+.wk-total { display: flex; align-items: baseline; gap: 0.9rem; margin-top: 0.4rem; color: var(--muted); }
+.figure { font: 600 2.6rem / 1.1 var(--font-display); letter-spacing: -0.01em; color: var(--fg); }
+#week-sheet .week-chart { height: 9rem; margin-top: 1.5rem; }
+
+.remarks { margin-top: 1rem; padding: 0.15rem 0.9rem; border-radius: 10px; background: var(--field); }
+.remarks li { padding: 0.6rem 0; text-wrap: pretty; }
+.remarks li + li { border-top: 1px solid var(--line); }
+
+.day-log { margin-top: 1.5rem; padding-bottom: 1rem; }
+.day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.day-head h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.day-facts { color: var(--muted); font-size: var(--small); }
+.day-log .subject-bars { margin-top: 0.75rem; }
+
+.entries { margin-top: 0.75rem; }
+.entries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.en-time, .en-long, .en-subject { color: var(--muted); font-size: var(--small); white-space: nowrap; }
+.en-subject { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+.day-done h4 { margin: 1rem 0 0.25rem; color: var(--muted); font-size: var(--small); font-weight: 400; }
+.day-done li { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+.day-done svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.day-done circle { fill: currentColor; }
+.day-done .tick { stroke: var(--raised); }
 
 @media (orientation: portrait) {
   .lower { grid-template-columns: 1fr; gap: 1.75rem; }
@@ -422,11 +495,15 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
   .scene svg { animation: breathe 9s ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) {
-  ::picker(select), select::picker-icon, .cal { transition: none; }
+  ::picker(select), select::picker-icon, .pop { transition: none; }
   .sheet, .scrim, .toast, .key, .field input[type="checkbox"]::before, html.lists-moving .face { transition: none; }
   .hero.landed .readout { animation: none; }
 }
 
-/* Quiet focus: only the clock and the timer stay; the pointer brings the rest back. */
-html[data-mode="board"] :is(.top, .actions, .ruler) { transition: opacity 300ms, visibility 300ms; }
-html[data-mode="board"][data-quiet="on"]:not(.peek) :is(.top, .actions, .ruler) { opacity: 0; visibility: hidden; }
+/* Quiet focus: only the clock stays; the pointer brings the rest back. An open
+   panel keeps its button on screen, and with it the panel. */
+html[data-mode="board"] :is(.top, .status, .task-now, .actions, .ruler) { transition: opacity 300ms, visibility 300ms; }
+html[data-mode="board"][data-quiet="on"]:not(.peek):not(:has(#board :popover-open)) {
+  & :is(.top, .status, .task-now, .actions, .ruler) { opacity: 0; visibility: hidden; }
+  & body { cursor: none; }
+}

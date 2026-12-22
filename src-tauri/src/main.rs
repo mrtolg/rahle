@@ -42,6 +42,7 @@ fn main() {
         .plugin(shortcuts)
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
+            commands::get_history,
             commands::timer_start,
             commands::timer_pause,
             commands::timer_resume,

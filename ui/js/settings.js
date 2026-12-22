@@ -47,7 +47,7 @@ const GROUPS = [
     { key: 'idle_check', label: 'Boşta kalınca sor', type: 'check' },
     { key: 'idle_minutes', label: 'Boşta süresi (dk)', type: 'number', min: 1, max: 120 },
     { key: 'break_scene', label: 'Mola sahnesi', type: 'check' },
-    { key: 'best_hours', label: 'Verimli saatlerimi göster', type: 'check' },
+    { key: 'remarks', label: 'Çalışmamı yorumla', type: 'check' },
     { key: 'autostart', label: 'Bilgisayar açılınca başlat', type: 'check' },
   ]],
 ];

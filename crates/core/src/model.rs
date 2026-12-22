@@ -65,6 +65,10 @@ pub struct Session {
     pub end_ms: Ms,
     #[serde(default)]
     pub task_id: Option<Id>,
+    /// The task's title when the time was logged. Tasks leave the list, the
+    /// history has to go on naming them.
+    #[serde(default)]
+    pub task: Option<String>,
     #[serde(default)]
     pub subject: Option<String>,
 }
@@ -105,9 +109,17 @@ pub struct Note {
 pub enum SoundKind {
     #[default]
     Off,
+    Rain,
+    Fire,
+    Stream,
+    Waves,
+    Wind,
+    Birds,
+    Night,
+    Cafe,
+    Train,
     Brown,
     Pink,
-    Rain,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -183,7 +195,7 @@ pub struct Settings {
     /// While a phase is running or paused, the large display shows the timer
     /// instead of the time of day.
     pub hero_timer: bool,
-    /// While a focus phase runs, the board shows only the clock and the timer.
+    /// While a focus phase runs, the board shows only the large display.
     pub quiet_focus: bool,
     pub theme: Theme,
     pub accent: Accent,
@@ -198,7 +210,8 @@ pub struct Settings {
     pub idle_minutes: u32,
     pub night_dim: bool,
     pub break_scene: bool,
-    pub best_hours: bool,
+    /// Comment on the study log, at breaks and in the history.
+    pub remarks: bool,
     pub autostart: bool,
     pub window_mode: WindowMode,
     /// Local hours the day line spans, e.g. 7 to 24.
@@ -241,7 +254,7 @@ impl Default for Settings {
             show_seconds: false,
             clock_face: ClockFace::Plain,
             hero_timer: false,
-            quiet_focus: false,
+            quiet_focus: true,
             theme: Theme::System,
             accent: Accent::Amber,
             lists: ListsMode::Idle,
@@ -254,7 +267,7 @@ impl Default for Settings {
             idle_minutes: 10,
             night_dim: true,
             break_scene: false,
-            best_hours: false,
+            remarks: true,
             autostart: false,
             window_mode: WindowMode::Board,
             day_start_hour: 0,
@@ -323,6 +336,96 @@ pub struct BestHours {
     /// Local hour, inclusive start and exclusive end of a two-hour window.
     pub start_hour: u32,
     pub end_hour: u32,
+    /// Share of the study time in the window looked at.
+    pub percent: u32,
+}
+
+/// One stretch of focus as the history lists it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct LogEntry {
+    pub start_ms: Ms,
+    pub end_ms: Ms,
+    pub task: Option<String>,
+    pub subject: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct DayLog {
+    /// Local midnight.
+    pub start_ms: Ms,
+    pub focus_ms: Ms,
+    pub longest_ms: Ms,
+    /// Largest first. Sessions without a subject are left out.
+    pub by_subject: Vec<SubjectTotal>,
+    /// In start order, clipped to the day.
+    pub entries: Vec<LogEntry>,
+    /// Titles of the tasks ticked off that day.
+    pub done: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct WeekLog {
+    /// Monday first.
+    pub days: Vec<DayLog>,
+    pub total_ms: Ms,
+    /// Whether anything was logged before this week.
+    pub has_earlier: bool,
+}
+
+/// What the history sheet shows for one week.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct History {
+    pub week: WeekLog,
+    pub remarks: Vec<Remark>,
+}
+
+/// An observation about the study log. The core decides what is worth saying,
+/// the UI puts it into words.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Remark {
+    /// Worked until just now with no real break.
+    LongStretch {
+        focus_ms: Ms,
+    },
+    /// Recent study falls short of what the exam's target asks per day.
+    ExamBehind {
+        title: String,
+        needed_ms: Ms,
+        average_ms: Ms,
+    },
+    /// An exam is coming and its subject hasn't been studied for days;
+    /// `days_since` is None if it never was.
+    ExamNeglected {
+        title: String,
+        days_left: i64,
+        days_since: Option<i64>,
+    },
+    /// Today against the same time of day on other study days.
+    VersusUsual {
+        today_ms: Ms,
+        usual_ms: Ms,
+    },
+    /// Many starts today, each far shorter than planned.
+    ChoppedUp {
+        count: u32,
+        average_ms: Ms,
+    },
+    /// This week against the same point of last week.
+    WeekChange {
+        this_ms: Ms,
+        last_ms: Ms,
+    },
+    /// Most of this week went to one subject.
+    TopSubject {
+        subject: String,
+        percent: u32,
+    },
+    BestHours(BestHours),
+    /// Too little logged to compare; this many more study days are needed.
+    Learning {
+        days_left: u32,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -335,7 +438,8 @@ pub struct Snapshot {
     pub today: DayStats,
     pub week: WeekStats,
     pub pace: Vec<Pace>,
-    pub best_hours: Option<BestHours>,
+    /// Most pressing first.
+    pub remarks: Vec<Remark>,
     pub now_ms: Ms,
     pub utc_offset_min: i32,
 }

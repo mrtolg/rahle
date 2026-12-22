@@ -19,23 +19,22 @@
       <header class="top">
         <p class="dateline"><span id="date"></span><span id="top-time" class="num" hidden></span></p>
         <div class="tools">
-          <label>
-            <span class="sr">Ortam sesi</span>
-            <select id="snd-kind">
-              <option value="off">Ses kapalı</option>
-              <option value="brown">Kahverengi gürültü</option>
-              <option value="pink">Pembe gürültü</option>
-              <option value="rain">Yağmur</option>
-            </select>
-          </label>
-          <label id="snd-vol-wrap">
-            <span class="sr">Ses düzeyi</span>
-            <input id="snd-vol" type="range" min="0" max="1" step="0.05">
-          </label>
+          <button id="btn-sound" class="text snd-button" type="button" popovertarget="snd-panel" aria-haspopup="dialog" title="Ortam sesi ( A )">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 8v4h2.8l3.7 3V5L6.3 8z"/><path class="waves" d="M12.8 7.6a3.4 3.4 0 0 1 0 4.8M15 5.4a6.5 6.5 0 0 1 0 9.2"/></svg>
+            <span id="snd-name"></span>
+          </button>
+          <div id="snd-panel" class="pop snd-panel" popover role="dialog" aria-label="Ortam sesi">
+            <div id="snd-tiles" class="snd-tiles"></div>
+            <label class="snd-level">
+              <span>Ses düzeyi</span>
+              <input id="snd-vol" type="range" min="0" max="1" step="0.05">
+              <output id="snd-level" class="num" for="snd-vol"></output>
+            </label>
+          </div>
           <button id="btn-lists" class="icon" type="button" aria-pressed="true" aria-label="Görevleri ve sınavları göster" title="Görevler ve sınavlar ( G )">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="3.75" cy="5.5" r="0.6"/><circle cx="3.75" cy="10" r="0.6"/><circle cx="3.75" cy="14.5" r="0.6"/></svg>
           </button>
-          <button id="btn-week" class="text" type="button" aria-haspopup="dialog" title="Bu hafta ( I )"></button>
+          <button id="btn-week" class="text" type="button" aria-haspopup="dialog" title="Çalışma kaydı ( I )"></button>
           <button id="btn-settings" class="icon" type="button" aria-haspopup="dialog" aria-label="Ayarları aç" title="Ayarlar ( , )">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>
           </button>
@@ -92,7 +91,7 @@
             <label class="sr" for="dl-title">Sınav adı</label>
             <input id="dl-title" type="text" autocomplete="off" maxlength="80" placeholder="Sınav adı" required>
             <button id="dl-at" class="date-button" type="button" popovertarget="dl-cal" aria-haspopup="dialog" aria-expanded="false">Tarih ve saat seç</button>
-            <div id="dl-cal" class="cal" popover role="dialog" aria-label="Tarih ve saat"></div>
+            <div id="dl-cal" class="pop cal" popover role="dialog" aria-label="Tarih ve saat"></div>
             <label class="sr" for="dl-hours">Hedef saat</label>
             <input id="dl-hours" type="text" inputmode="decimal" autocomplete="off" placeholder="Hedef saat (isteğe bağlı)">
             <button class="text" type="submit">Ekle</button>
@@ -132,15 +131,29 @@
 
   <aside id="week-sheet" class="sheet" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="h-week" hidden>
     <div class="sheet-head">
-      <h2 id="h-week">Bu hafta</h2>
+      <h2 id="h-week">Çalışma kaydı</h2>
       <button class="icon sheet-close" type="button" aria-label="Kapat">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
       </button>
     </div>
-    <p id="st-week" class="figure num"></p>
+    <div class="wk-nav">
+      <button id="wk-prev" class="icon" type="button" aria-label="Önceki hafta"></button>
+      <span id="wk-name" aria-live="polite"></span>
+      <button id="wk-next" class="icon" type="button" aria-label="Sonraki hafta"></button>
+    </div>
+    <p class="wk-total"><span id="st-week" class="figure num"></span><span id="st-streak"></span></p>
+    <ul id="remark-list" class="remarks" aria-label="Yorumlar"></ul>
     <div id="week-chart" class="week-chart"></div>
-    <p class="stat-line"><span id="st-today"></span><span id="st-streak"></span><span id="st-best" hidden></span></p>
-    <div id="subject-bars" class="subject-bars"></div>
+    <section class="day-log" aria-labelledby="day-name">
+      <div class="day-head"><h3 id="day-name"></h3><span id="day-total" class="num"></span></div>
+      <p id="day-facts" class="day-facts"></p>
+      <div id="subject-bars" class="subject-bars"></div>
+      <ol id="day-entries" class="entries"></ol>
+      <div id="day-done" class="day-done">
+        <h4>Bitirilen görevler</h4>
+        <ul id="day-done-list"></ul>
+      </div>
+    </section>
   </aside>
 
   <aside id="sheet" class="sheet" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="sheet-title" hidden>
@@ -159,9 +172,11 @@
         <div><dt>Sıfırla</dt><dd><kbd>R</kbd></dd></div>
         <div><dt>Yeni görev, yeni sınav</dt><dd><kbd>T</kbd> <kbd>D</kbd></dd></div>
         <div><dt>Görevleri ve sınavları göster, gizle</dt><dd><kbd>G</kbd></dd></div>
+        <div><dt>Odakta yalnızca saat, aç, kapat</dt><dd><kbd>H</kbd></dd></div>
         <div><dt>Park notu</dt><dd><kbd>N</kbd></dd></div>
         <div><dt>Saat yüzünü değiştir</dt><dd><kbd>Y</kbd></dd></div>
-        <div><dt>Bu hafta</dt><dd><kbd>I</kbd></dd></div>
+        <div><dt>Çalışma kaydı</dt><dd><kbd>I</kbd></dd></div>
+        <div><dt>Ortam sesi, ses düzeyi</dt><dd><kbd>A</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dd></div>
         <div><dt>Mini pencere, tam ekran</dt><dd><kbd>M</kbd> <kbd>F</kbd></dd></div>
         <div><dt>Her yerden başlat, duraklat</dt><dd><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>P</kbd></dd></div>
         <div><dt>Her yerden park notu</dt><dd><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd></dd></div>

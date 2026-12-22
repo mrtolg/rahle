@@ -2,7 +2,7 @@
 //! name or an enum spelling drifts. `contract/` is read by this file and by
 //! `ui/js/contract.test.js`; both sides have to agree with it.
 
-use rahle_core::model::Settings;
+use rahle_core::model::{Remark, Settings};
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> Value {
@@ -33,4 +33,28 @@ fn every_option_the_ui_offers_is_a_value_the_core_accepts() {
             );
         }
     }
+}
+
+#[test]
+fn remarks_match_the_shared_examples() {
+    let examples = fixture("remarks.json");
+    let mut kinds = std::collections::BTreeSet::new();
+    for example in examples.as_array().unwrap() {
+        let remark: Remark =
+            serde_json::from_value(example.clone()).unwrap_or_else(|e| panic!("{example}: {e}"));
+        assert_eq!(&serde_json::to_value(&remark).unwrap(), example);
+        // No wildcard: a new kind has to be added here, and then to the examples.
+        kinds.insert(match remark {
+            Remark::LongStretch { .. } => 0,
+            Remark::ExamBehind { .. } => 1,
+            Remark::ExamNeglected { .. } => 2,
+            Remark::VersusUsual { .. } => 3,
+            Remark::ChoppedUp { .. } => 4,
+            Remark::WeekChange { .. } => 5,
+            Remark::TopSubject { .. } => 6,
+            Remark::BestHours(_) => 7,
+            Remark::Learning { .. } => 8,
+        });
+    }
+    assert_eq!(kinds.len(), 9, "every kind needs an example");
 }

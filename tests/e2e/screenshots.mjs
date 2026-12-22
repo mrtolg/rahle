@@ -27,6 +27,6 @@ async function shoot(file, { settings, fresh = false, start = false }) {
   }
 }
 
-await shoot('pano.png', { settings: { theme: 'dark', accent: 'amber', clock_face: 'flip', lists: 'always' }, start: true });
+await shoot('pano.png', { settings: { theme: 'dark', accent: 'amber', clock_face: 'flip', lists: 'always', quiet_focus: false }, start: true });
 await shoot('pano-acik.png', { settings: { theme: 'light', accent: 'amber', clock_face: 'plain', lists: 'always' } });
 await shoot('kurulum.png', { fresh: true });

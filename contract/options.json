@@ -3,7 +3,7 @@
   "accent": ["amber", "blue", "teal", "green", "purple", "graphite"],
   "clock_face": ["plain", "flip", "roll", "words"],
   "lists": ["always", "idle", "hidden"],
-  "sound": ["off", "brown", "pink", "rain"],
+  "sound": ["off", "rain", "fire", "stream", "waves", "wind", "birds", "night", "cafe", "train", "brown", "pink"],
   "timer_mode": ["pomodoro", "flow"],
   "window_mode": ["board", "mini"]
 }

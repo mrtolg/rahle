@@ -1,12 +1,12 @@
-// One pass through the things only the real window can show: first run,
-// a task, the timer, and data surviving a restart.
+// One pass through the things only the real window can show: first run, a task,
+// the timer, quiet focus, sounds, the study log, and data surviving a restart.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exePath, launch, removeDir, scratchDir } from './app.mjs';
 
-test('first run, a task, the timer, and a restart', { skip: process.platform !== 'win32' && 'needs WebView2', timeout: 180_000 }, async (t) => {
+test('the app from first run to restart', { skip: process.platform !== 'win32' && 'needs WebView2', timeout: 180_000 }, async (t) => {
   const options = { exe: exePath(), dataDir: scratchDir('data'), profileDir: scratchDir('profile') };
   let app = await launch(options);
   t.after(async () => {
@@ -28,7 +28,10 @@ test('first run, a task, the timer, and a restart', { skip: process.platform !==
   await t.test('skipping the setup reveals the board and is remembered', async () => {
     await app.click('#setup-skip');
     await app.until(`return document.querySelector('#setup').hidden;`, 'the setup to close');
-    assert.equal((await app.snapshot()).settings.setup_done, true);
+    const { settings } = await app.snapshot();
+    assert.equal(settings.setup_done, true);
+    // The test sends no real input, so the idle check would step in on a computer nobody is using.
+    await app.page(`await window.__TAURI__.core.invoke('settings_update', { settings: ${JSON.stringify({ ...settings, idle_check: false })} });`);
     assert.equal(existsSync(join(options.dataDir, 'state.json')), true);
   });
 
@@ -43,6 +46,7 @@ test('first run, a task, the timer, and a restart', { skip: process.platform !==
 
   await t.test('the main button starts and pauses, reset returns to rest', async () => {
     const status = async () => (await app.snapshot()).timer.status;
+    await app.click('#task-list .pick');
     await app.click('#btn-main');
     await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
     assert.equal(await app.page(`return document.documentElement.dataset.lists;`), 'off', 'lists step aside during focus');
@@ -52,6 +56,52 @@ test('first run, a task, the timer, and a restart', { skip: process.platform !==
     await app.click('#btn-reset');
     await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
     assert.equal(await status(), 'idle');
+  });
+
+  await t.test('quiet focus leaves only the clock, and the pointer brings the rest back', async () => {
+    const shown = `[...document.querySelectorAll('#board > *, .hero > *')].filter((e) => !e.classList.contains('sr') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().height > 0).map((e) => e.id || e.className)`;
+    await app.click('#btn-main');
+    await app.until(`return document.documentElement.dataset.quiet === 'on';`, 'the timer to run');
+    await app.until(`return getComputedStyle(document.querySelector('.status')).visibility === 'hidden';`, 'the controls to fade');
+    const left = await app.page(`await new Promise((r) => setTimeout(r, 400)); return ${shown};`);
+    assert.deepEqual(left, ['hero', 'readout'], 'nothing but the clock while working');
+    await app.move(200, 200);
+    await app.move(210, 210);
+    await app.until(`return getComputedStyle(document.querySelector('.status')).visibility === 'visible';`, 'the controls to return');
+    await app.click('#btn-reset');
+    await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
+  });
+
+  await t.test('the idle question goes away with the session it asks about', async () => {
+    const asked = `return !document.querySelector('#idle-prompt').hidden;`;
+    await app.click('#btn-main');
+    await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
+    await app.page(`await window.__TAURI__.event.emit('idle-prompt');`);
+    await app.until(asked, 'the question');
+    await app.click('#btn-reset');
+    await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
+    assert.equal(await app.page(asked), false);
+  });
+
+  await t.test('a sound is picked from the panel, decodes, and the arrow keys change its level', async () => {
+    await app.click('#btn-sound');
+    await app.until(`return document.querySelector('#snd-panel').matches(':popover-open');`, 'the sound panel');
+    await app.click('.snd-tile[data-value="fire"]');
+    await app.until(`return document.querySelector('#snd-name').textContent.startsWith('Odun');`, 'the fire to be picked');
+    assert.equal((await app.snapshot()).settings.sound, 'fire');
+    const seconds = await app.page(`
+      const data = await (await fetch('sounds/fire.mp3')).arrayBuffer();
+      return (await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(data)).duration;`);
+    assert.ok(seconds > 76, `the recording is packed with the app (${seconds} s)`);
+
+    await app.press('Escape', 27);
+    const { volume } = (await app.snapshot()).settings;
+    await app.press('ArrowUp', 38);
+    await app.until(`return Math.abs((await window.__TAURI__.core.invoke('get_snapshot')).settings.volume - ${volume} - 0.05) < 0.001;`, 'the new level to be saved');
+    await app.click('#btn-sound');
+    await app.click('.snd-tile[data-value="off"]');
+    await app.until(`return document.querySelector('#snd-name').textContent === 'Ses kapalı';`, 'the sound to stop');
+    await app.press('Escape', 27);
   });
 
   await t.test('lists step aside while a break runs and come back when it is reset', async () => {
@@ -72,12 +122,33 @@ test('first run, a task, the timer, and a restart', { skip: process.platform !==
     assert.equal(blocked, true);
   });
 
+  await t.test('the study log lists what was done and when', async () => {
+    await app.click('#btn-week');
+    await app.until(`return document.querySelectorAll('#day-entries li').length > 0;`, 'the study log');
+    assert.match(await app.page(`return document.querySelector('#day-entries li').textContent;`), /^\d\d:\d\d–\d\d:\d\dTürev alıştırmalarıMatematik/);
+    assert.equal(await app.page(`return document.querySelectorAll('.wk-col').length;`), 7);
+    await app.press('Escape', 27);
+  });
+
   await t.test('tasks and settings survive a restart', async () => {
+    // Pretend the task was finished yesterday: it has to move from the list to the log.
+    await app.click('#task-list .check');
+    await app.until(`return (await window.__TAURI__.core.invoke('get_snapshot')).tasks[0].done;`, 'the task to be done');
     await app.close();
+    const file = join(options.dataDir, 'state.json');
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    state.tasks[0].done_at_ms -= 24 * 3600e3;
+    state.tasks.push({ ...state.tasks[0], id: 900, title: 'İntegral özeti', done: false, done_at_ms: null });
+    writeFileSync(file, JSON.stringify(state));
     app = await launch(options);
     const after = await app.snapshot();
     assert.equal(after.tasks.length, 1);
-    assert.equal(after.tasks[0].title, 'Türev alıştırmaları');
+    assert.equal(after.tasks[0].title, 'İntegral özeti');
+    const logged = await app.page(`
+      const invoke = window.__TAURI__.core.invoke;
+      const weeks = await Promise.all([0, 1].map((weeksBack) => invoke('get_history', { weeksBack })));
+      return weeks.flatMap((w) => w.week.days).flatMap((d) => d.done);`);
+    assert.deepEqual(logged, ['Türev alıştırmaları'], 'a finished task leaves the list but stays in the log');
     assert.equal(after.settings.setup_done, true);
     assert.equal(await app.page(`return document.querySelector('#setup').hidden;`), true);
   });

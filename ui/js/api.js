@@ -15,6 +15,7 @@ export function on(name, callback) {
 
 export const api = {
   snapshot: () => call('get_snapshot'),
+  history: (weeksBack) => call('get_history', { weeksBack }),
   start: (taskId) => call('timer_start', { taskId: taskId ?? null }),
   pause: () => call('timer_pause'),
   resume: () => call('timer_resume'),

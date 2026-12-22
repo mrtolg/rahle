@@ -2,7 +2,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rahle_core::model::{Ms, Phase, Session, Snapshot, Status, TimerState};
+use rahle_core::history;
+use rahle_core::idle::IdleWatch;
+use rahle_core::model::{
+    History, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode, TimerState,
+};
+use rahle_core::remarks::{remarks, Facts};
 use rahle_core::stats;
 use rahle_core::store::{self, Persisted};
 use rahle_core::timer::{Timer, TimerEvent};
@@ -24,9 +29,10 @@ pub struct Core {
     pub data: Persisted,
     pub timer: Timer,
     sessions: Vec<Session>,
+    /// Finished tasks that have left the list.
+    done: Vec<Task>,
     last_day: i64,
-    idle_prompted: bool,
-    idle_since_ms: Ms,
+    idle: IdleWatch,
     save_failure_reported: bool,
 }
 
@@ -62,15 +68,16 @@ impl Core {
         }
 
         let sessions = store::load_sessions(&dir);
+        let done = store::load_done(&dir);
         let timer = Timer::new(data.timer.clone());
         Self {
             dir,
             data,
             timer,
             sessions,
+            done,
             last_day: stats::local_day(now_ms(), utc_offset_min()),
-            idle_prompted: false,
-            idle_since_ms: 0,
+            idle: IdleWatch::default(),
             save_failure_reported: false,
         }
     }
@@ -78,7 +85,7 @@ impl Core {
     pub fn snapshot(&mut self, now: Ms) -> Snapshot {
         let offset = utc_offset_min();
         let today = stats::local_day(now, offset);
-        stats::rollover_tasks(&mut self.data.tasks, today, offset);
+        self.archive_done(today, offset);
         Snapshot {
             settings: self.data.settings.clone(),
             timer: self.timer.state().clone(),
@@ -88,27 +95,82 @@ impl Core {
             today: stats::day_stats(&self.sessions, today, offset),
             week: stats::week_stats(&self.sessions, today, offset),
             pace: stats::pace(&self.data.deadlines, &self.sessions, now, offset),
-            best_hours: if self.data.settings.best_hours {
-                stats::best_hours(&self.sessions, now, offset)
-            } else {
-                None
-            },
+            remarks: self.remarks(&self.sessions_until(now), now, offset),
             now_ms: now,
             utc_offset_min: offset,
+        }
+    }
+
+    pub fn history(&mut self, weeks_back: u32, now: Ms) -> History {
+        let offset = utc_offset_min();
+        let today = stats::local_day(now, offset);
+        self.archive_done(today, offset);
+        let sessions = self.sessions_until(now);
+        let done: Vec<Task> = self
+            .done
+            .iter()
+            .chain(self.data.tasks.iter().filter(|t| t.done))
+            .cloned()
+            .collect();
+        History {
+            week: history::week_log(&sessions, &done, today, weeks_back, offset),
+            remarks: self.remarks(&sessions, now, offset),
+        }
+    }
+
+    fn remarks(&self, sessions: &[Session], now: Ms, offset_min: i32) -> Vec<Remark> {
+        let settings = &self.data.settings;
+        if !settings.remarks {
+            return Vec::new();
+        }
+        let planned_min = match settings.timer_mode {
+            TimerMode::Pomodoro => settings.focus_min,
+            // Flow has no planned length; the classic one stands in for it.
+            TimerMode::Flow => 25,
+        };
+        remarks(&Facts {
+            sessions,
+            deadlines: &self.data.deadlines,
+            planned_ms: Ms::from(planned_min) * 60_000,
+            now,
+            offset_min,
+        })
+    }
+
+    /// Finished sessions and the one in progress.
+    fn sessions_until(&self, now: Ms) -> Vec<Session> {
+        let running = self.timer.running_stretch(now).map(|s| self.named(s));
+        self.sessions.iter().cloned().chain(running).collect()
+    }
+
+    /// Copies the task's title and subject onto the session.
+    fn named(&self, mut session: Session) -> Session {
+        let task = session
+            .task_id
+            .and_then(|id| self.data.tasks.iter().find(|t| t.id == id));
+        session.task = task.map(|t| t.title.clone());
+        session.subject = task.and_then(|t| t.subject.clone());
+        session
+    }
+
+    /// Moves tasks finished on an earlier day from the list to the history.
+    fn archive_done(&mut self, today: i64, offset_min: i32) {
+        for task in stats::rollover_tasks(&mut self.data.tasks, today, offset_min) {
+            if self.done.contains(&task) {
+                continue;
+            }
+            if let Err(e) = store::append_done(&self.dir, &task) {
+                eprintln!("could not archive a finished task: {e}");
+            }
+            self.done.push(task);
         }
     }
 
     pub fn apply(&mut self, app: &AppHandle, events: Vec<TimerEvent>) {
         for event in events {
             match event {
-                TimerEvent::SessionRecorded(mut session) => {
-                    session.subject = session.task_id.and_then(|id| {
-                        self.data
-                            .tasks
-                            .iter()
-                            .find(|t| t.id == id)
-                            .and_then(|t| t.subject.clone())
-                    });
+                TimerEvent::SessionRecorded(session) => {
+                    let session = self.named(session);
                     if let Err(e) = store::append_session(&self.dir, &session) {
                         self.report_save_failure(app, &e);
                     }
@@ -145,11 +207,14 @@ impl Core {
 
     /// Pauses at the moment input stopped, so idle time isn't logged as study.
     pub fn pause_at_idle_start(&mut self, now: Ms) -> Vec<TimerEvent> {
-        if self.idle_prompted {
-            self.timer.pause_since(self.idle_since_ms, now)
-        } else {
-            self.timer.pause(now)
+        match self.idle.settle() {
+            Some(since) => self.timer.pause_since(since, now),
+            None => self.timer.pause(now),
         }
+    }
+
+    pub fn keep_idle_time(&mut self) {
+        self.idle.settle();
     }
 
     fn focus_running(&self) -> bool {
@@ -159,17 +224,13 @@ impl Core {
 
     fn check_idle(&mut self, app: &AppHandle, now: Ms) {
         if !(self.data.settings.idle_check && self.focus_running()) {
-            self.idle_prompted = false;
+            self.idle.settle();
             return;
         }
         let Some(idle) = idle::idle_ms() else { return };
-        let threshold = u64::from(self.data.settings.idle_minutes.max(1)) * 60_000;
-        if idle < threshold {
-            self.idle_prompted = false;
-        } else if !self.idle_prompted {
-            self.idle_prompted = true;
-            self.idle_since_ms = now - idle as Ms;
-            let _ = app.emit("idle-prompt", json!({ "idle_ms": idle }));
+        let threshold = Ms::from(self.data.settings.idle_minutes.max(1)) * 60_000;
+        if self.idle.check(idle as Ms, threshold, now) {
+            let _ = app.emit("idle-prompt", ());
         }
     }
 

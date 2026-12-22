@@ -8,13 +8,13 @@ const HOUR = 3600e3;
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 
-/** The same day `months` later or earlier, or that month's last day when it is shorter. */
 /** A modifier key's name as the platform writes it: "Ctrl" on Windows, "⌃" on a Mac. */
 export function keyLabel(key, mac) {
   if (!mac) return key;
   return { Ctrl: '⌃', Alt: '⌥' }[key] ?? key;
 }
 
+/** The same day `months` later or earlier, or that month's last day when it is shorter. */
 export function shiftMonth(date, months) {
   const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
   const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
@@ -58,6 +58,15 @@ export function countdownText(ms) {
 
 export function dateLine(date) {
   return `${DAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
+/** "Bu hafta", "Geçen hafta", then dates: "21–27 Aralık", "30 Kasım – 6 Aralık". */
+export function weekLabel(mondayMs, weeksBack) {
+  if (weeksBack < 2) return ['Bu hafta', 'Geçen hafta'][weeksBack];
+  const from = new Date(mondayMs);
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6);
+  const last = `${to.getDate()} ${MONTHS[to.getMonth()]}`;
+  return from.getMonth() === to.getMonth() ? `${from.getDate()}–${last}` : `${from.getDate()} ${MONTHS[from.getMonth()]} – ${last}`;
 }
 
 export function clockParts(date, { hour24, seconds }) {

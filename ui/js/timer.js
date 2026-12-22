@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { pickRemark, remarkText } from './coach.js';
 import { $, h, setText } from './dom.js';
 import { clockParts } from './format.js';
 import { state } from './state.js';
@@ -40,6 +41,16 @@ function renderCycle({ timer: t, settings }) {
     h('li', { class: i < done ? 'done' : i === current ? 'now' : '' })));
 }
 
+function taskTitle({ timer: t, tasks }) {
+  const id = t.status === 'idle' ? state.selectedTaskId : t.task_id;
+  return tasks.find((x) => x.id === id)?.title ?? '';
+}
+
+function breakRemark({ timer, remarks }) {
+  const remark = pickRemark(remarks, timer.cycle);
+  return remark ? remarkText(remark) : '';
+}
+
 export function renderTimer(snap, now) {
   const { timer: t, settings } = snap;
   const { flow, text, progress } = readTimer(snap, now);
@@ -56,8 +67,7 @@ export function renderTimer(snap, now) {
   setText(el.tail, tail);
   renderCycle(snap);
 
-  const taskId = t.status === 'idle' ? state.selectedTaskId : t.task_id;
-  setText(el.task, t.phase === 'focus' ? snap.tasks.find((x) => x.id === taskId)?.title ?? '' : '');
+  setText(el.task, t.phase === 'focus' ? taskTitle(snap) : breakRemark(snap));
 
   setText(el.mainLabel, mainLabel(t));
   el.skip.hidden = t.status === 'idle' && t.phase === 'focus';

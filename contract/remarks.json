@@ -1,0 +1,12 @@
+[
+  { "kind": "long_stretch", "focus_ms": 6600000 },
+  { "kind": "exam_behind", "title": "Fizik II", "needed_ms": 9360000, "average_ms": 3600000 },
+  { "kind": "exam_neglected", "title": "Olasılık", "days_left": 11, "days_since": 5 },
+  { "kind": "exam_neglected", "title": "Kimya", "days_left": 1, "days_since": null },
+  { "kind": "versus_usual", "today_ms": 9000000, "usual_ms": 3600000 },
+  { "kind": "chopped_up", "count": 6, "average_ms": 480000 },
+  { "kind": "week_change", "this_ms": 14400000, "last_ms": 7200000 },
+  { "kind": "top_subject", "subject": "Fizik II", "percent": 75 },
+  { "kind": "best_hours", "start_hour": 20, "end_hour": 22, "percent": 40 },
+  { "kind": "learning", "days_left": 2 }
+]

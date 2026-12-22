@@ -1,21 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  clockParts,
-  compactDuration,
-  countdownText,
-  dateLine,
-  durationText,
-  elapsedText,
-  keyLabel,
-  monthCells,
-  parseHours,
-  parseTaskInput,
-  remainingText,
-  scaleHours,
-  shiftMonth,
-  timeText,
-} from './format.js';
+import { clockParts, compactDuration, countdownText, dateLine, durationText, elapsedText, keyLabel, monthCells, parseHours, parseTaskInput, remainingText, scaleHours, shiftMonth, timeText, weekLabel } from './format.js';
 
 const H = 3600e3;
 
@@ -134,4 +119,12 @@ test('modifier keys are written the way the platform writes them', () => {
   assert.equal(keyLabel('Ctrl', true), '⌃');
   assert.equal(keyLabel('Alt', true), '⌥');
   assert.equal(keyLabel('P', true), 'P');
+});
+
+test('weeks are named when recent and dated when older', () => {
+  const monday = new Date(2026, 11, 21).getTime();
+  assert.equal(weekLabel(monday, 0), 'Bu hafta');
+  assert.equal(weekLabel(monday, 1), 'Geçen hafta');
+  assert.equal(weekLabel(monday, 2), '21–27 Aralık');
+  assert.equal(weekLabel(new Date(2026, 10, 30).getTime(), 3), '30 Kasım – 6 Aralık');
 });

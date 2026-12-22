@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use rahle_core::model::{Deadline, Id, Ms, Note, Settings, Snapshot, Task, Theme, WindowMode};
+use rahle_core::model::{
+    Deadline, History, Id, Ms, Note, Settings, Snapshot, Task, Theme, WindowMode,
+};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
@@ -20,6 +22,14 @@ pub fn get_snapshot(app: AppHandle) -> Snapshot {
     let shared = app.state::<Arc<Shared>>();
     let mut core = shared.core.lock().unwrap();
     core.snapshot(now_ms())
+}
+
+/// The study log of one week, `weeks_back` weeks before this one.
+#[tauri::command]
+pub fn get_history(app: AppHandle, weeks_back: u32) -> History {
+    let shared = app.state::<Arc<Shared>>();
+    let mut core = shared.core.lock().unwrap();
+    core.history(weeks_back, now_ms())
 }
 
 #[tauri::command]
@@ -66,6 +76,8 @@ pub fn timer_reset(app: AppHandle) {
 #[tauri::command]
 pub fn idle_answer(app: AppHandle, still_working: bool) {
     if still_working {
+        let shared = app.state::<Arc<Shared>>();
+        shared.core.lock().unwrap().keep_idle_time();
         return;
     }
     mutate(&app, |core, now| {

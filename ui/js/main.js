@@ -6,13 +6,13 @@ import { renderDayline } from './dayline.js';
 import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
 import { durationText, keyLabel } from './format.js';
+import { initHistory, openHistory, refreshHistory } from './history.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
 import { initSettings, openSettings, syncSettings } from './settings.js';
 import { initSetup, setupOpen, syncSetup, tickSetup } from './setup.js';
-import { closeSheet, createSheet, sheetOpen } from './sheet.js';
-import { chime, initSound, syncSound } from './sound.js';
+import { closeSheet, sheetOpen } from './sheet.js';
+import { chime, initSound, nudgeLevel, syncSound, toggleSoundPanel } from './sound.js';
 import { state } from './state.js';
-import { renderStats, renderSubjects } from './stats.js';
 import { closeTaskForm, initTasks, openTaskForm, renderTasks } from './tasks.js';
 import { initTimer, liveFocusMs, renderTimer, togglePrimary } from './timer.js';
 import { carryOverride, listsVisible, quietNow } from './timing.js';
@@ -22,7 +22,6 @@ const root = document.documentElement;
 const idlePrompt = $('#idle-prompt');
 const hero = $('#hero');
 const weekButton = $('#btn-week');
-const weekSheet = createSheet($('#week-sheet'));
 const listsButton = $('#btn-lists');
 
 // The user's own show/hide choice; carryOverride says how long it lasts.
@@ -54,7 +53,7 @@ function showLists(visible = true) {
   applyLists();
 }
 
-// In quiet focus, moving the pointer brings the controls back for a moment.
+// In quiet focus, moving the pointer or changing the volume brings the rest back for a moment.
 let peekTimer = 0;
 function peek() {
   if (root.dataset.quiet !== 'on') return;
@@ -90,15 +89,15 @@ function tick(date, force) {
   renderClock(date, snap);
   tickSetup(date);
   renderTimer(snap, now);
-  renderStats(snap, now);
   const today = snap.today.focus_ms + liveFocusMs(snap, now);
-  setText(weekButton, today >= 60000 ? `Bugün ${durationText(today)}` : 'Bu hafta');
+  setText(weekButton, today >= 60000 ? `Bugün ${durationText(today)}` : 'Çalışma kaydı');
   const minute = Math.floor(now / 60000);
   if (force || minute !== lastMinute) {
     lastMinute = minute;
     renderDayline(snap, now);
     renderDeadlines(snap, now);
     applyNight(date);
+    refreshHistory();
   }
 }
 
@@ -114,6 +113,7 @@ function apply(snap) {
   if (cue) chime(cue);
   const { timer, settings } = snap;
   if (timer.status !== 'idle' && timer.phase === 'focus') state.selectedTaskId = timer.task_id;
+  if (timer.status !== 'running' || timer.phase !== 'focus') idlePrompt.hidden = true;
   root.dataset.mode = settings.window_mode;
   root.dataset.theme = settings.theme;
   root.dataset.accent = settings.accent;
@@ -121,7 +121,6 @@ function apply(snap) {
   if (isMini()) closeSheet();
   renderTasks(snap);
   renderNotes(snap);
-  renderSubjects(snap);
   syncSettings(settings);
   syncSetup(snap);
   syncSound();
@@ -152,7 +151,8 @@ const SHORTCUTS = {
   h: () => !isMini() && toggleQuiet(),
   t: () => !isMini() && (showLists(), openTaskForm()),
   d: () => !isMini() && (showLists(), openDeadlineForm()),
-  i: () => !isMini() && weekSheet.show(),
+  i: () => !isMini() && openHistory(),
+  a: () => !isMini() && (peek(), toggleSoundPanel()),
   ',': () => !isMini() && openSettings(),
 };
 
@@ -174,7 +174,13 @@ function onKey(e) {
     if (closeTopmost()) e.preventDefault();
     return;
   }
-  if (typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
+  if (e.defaultPrevented || typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    peek();
+    nudgeLevel(e.key === 'ArrowUp' ? 1 : -1);
+    return;
+  }
   if (e.code === 'Space' && !pressable(e.target)) {
     e.preventDefault();
     togglePrimary();
@@ -216,9 +222,10 @@ async function boot() {
   initSettings();
   initSetup();
   initSound();
+  initHistory();
   initIdlePrompt();
   initTips();
-  weekButton.addEventListener('click', weekSheet.show);
+  weekButton.addEventListener('click', openHistory);
   listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
   if (/Mac/.test(navigator.platform)) {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);

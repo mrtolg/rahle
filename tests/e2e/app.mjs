@@ -113,7 +113,12 @@ export async function launch({ exe, dataDir, profileDir }) {
     throw new Error(`timed out waiting for ${what}`);
   }
 
+  const move = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+
   async function click(selector) {
+    // Quiet focus hides the controls until the pointer moves.
+    await move(5, 5);
+    await move(8, 8);
     // The board glides when the lists come and go; a click aimed mid-move misses, so wait until the target rests.
     const at = await page(`
       const centre = () => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
@@ -131,10 +136,11 @@ export async function launch({ exe, dataDir, profileDir }) {
   }
 
   const type = (text) => send('Input.insertText', { text });
-  const pressEnter = async () => {
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  const press = async (key, windowsVirtualKeyCode, text) => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode, text });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
   };
+  const pressEnter = () => press('Enter', 13, '\r');
   const snapshot = () => page(`return window.__TAURI__.core.invoke('get_snapshot');`);
   const screenshot = async (file) => {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
@@ -147,7 +153,7 @@ export async function launch({ exe, dataDir, profileDir }) {
   await page(`await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));`);
 
   return {
-    page, until, click, type, pressEnter, snapshot, screenshot,
+    page, until, move, click, type, press, pressEnter, snapshot, screenshot,
     async close() {
       socket.close();
       const gone = new Promise((resolve) => child.once('exit', resolve));

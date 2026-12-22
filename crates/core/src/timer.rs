@@ -5,7 +5,7 @@ const MIN_SESSION_MS: Ms = 1_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TimerEvent {
-    /// A stretch of focus finished. `subject` is left None; the shell fills it.
+    /// A stretch of focus finished. `task` and `subject` are left None; the shell fills them.
     SessionRecorded(Session),
     /// A phase ran to its end (or flow focus was finished). Not emitted for reset.
     PhaseEnded { finished: Phase, next: Phase },
@@ -182,20 +182,28 @@ impl Timer {
         self.state.ends_at_ms
     }
 
-    /// The session for the running focus stretch ending at `end`, if there is one worth keeping.
-    fn record_stretch(&self, end: Ms) -> Vec<TimerEvent> {
+    /// The running focus stretch as a session ending at `end`, if there is one worth keeping.
+    pub fn running_stretch(&self, end: Ms) -> Option<Session> {
         let s = &self.state;
         match (s.status, s.phase, s.segment_started_at_ms) {
             (Status::Running, Phase::Focus, Some(start)) if end - start >= MIN_SESSION_MS => {
-                vec![TimerEvent::SessionRecorded(Session {
+                Some(Session {
                     start_ms: start,
                     end_ms: end,
                     task_id: s.task_id,
+                    task: None,
                     subject: None,
-                })]
+                })
             }
-            _ => Vec::new(),
+            _ => None,
         }
+    }
+
+    fn record_stretch(&self, end: Ms) -> Vec<TimerEvent> {
+        self.running_stretch(end)
+            .map(TimerEvent::SessionRecorded)
+            .into_iter()
+            .collect()
     }
 
     /// Moves to `next` as an idle phase with its length ready in `remaining_ms`.
@@ -369,6 +377,7 @@ mod tests {
                 start_ms: 0,
                 end_ms: 10 * M,
                 task_id: Some(1),
+                task: None,
                 subject: None
             }]
         );
@@ -391,6 +400,7 @@ mod tests {
                 start_ms: 100 * M,
                 end_ms: 115 * M,
                 task_id: Some(1),
+                task: None,
                 subject: None
             }]
         );
@@ -694,6 +704,7 @@ mod tests {
                 start_ms: 1_000,
                 end_ms: 1_000 + 25 * M,
                 task_id: Some(6),
+                task: None,
                 subject: None
             }]
         );
@@ -748,5 +759,18 @@ mod tests {
         let mut t = Timer::default();
         t.start(0, &cfg(), None);
         assert_eq!(spans(&t.pause_since(30 * M, 3 * M)), vec![(0, 3 * M)]);
+    }
+
+    #[test]
+    fn the_running_stretch_is_visible_before_it_is_recorded() {
+        let cfg = cfg();
+        let mut t = Timer::default();
+        assert_eq!(t.running_stretch(1_000), None);
+        t.start(1_000, &cfg, Some(7));
+        let stretch = t.running_stretch(91_000).unwrap();
+        assert_eq!((stretch.start_ms, stretch.end_ms), (1_000, 91_000));
+        assert_eq!(stretch.task_id, Some(7));
+        t.pause(91_000);
+        assert_eq!(t.running_stretch(101_000), None);
     }
 }

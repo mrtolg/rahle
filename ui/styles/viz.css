@@ -38,8 +38,8 @@
 .wk-ref.crowded .wk-ref-label { display: none; }
 
 .wk-col {
-  position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 6px;
-  cursor: default; outline: none;
+  position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 6px;
+  background: none; outline: none;
 }
 .wk-col:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 .wk-area { position: relative; flex: 1; min-height: 0; }
@@ -50,7 +50,8 @@
   transition: height var(--viz-ease), background-color 150ms;
 }
 .wk-bar.empty { height: 2px; border-radius: 0; background: var(--line); }
-.wk-col.today .wk-bar:not(.empty) { background: var(--focus); }
+.wk-col:disabled { cursor: default; }
+.wk-col[aria-pressed="true"] .wk-bar:not(.empty) { background: var(--focus); }
 .wk-col:hover .wk-bar:not(.empty), .wk-col:focus-visible .wk-bar:not(.empty) { background: var(--focus); }
 
 .wk-value {
@@ -59,10 +60,11 @@
   font-size: 0.9375rem; line-height: 1; color: var(--muted);
   transition: bottom var(--viz-ease);
 }
-.wk-col.today .wk-value { color: var(--fg); font-weight: 600; }
+.wk-col[aria-pressed="true"] .wk-value { color: var(--fg); font-weight: 600; }
 .wk-value[hidden] { display: none; }
 .wk-ini { height: var(--ini); display: grid; place-items: end center; padding-bottom: 0.1rem; font-size: 0.9375rem; line-height: 1; color: var(--muted); }
 .wk-col.today .wk-ini { color: var(--fg); font-weight: 600; }
+.wk-col[aria-pressed="true"] .wk-ini { color: var(--fg); text-decoration: underline 2px var(--focus); text-underline-offset: 0.25em; }
 
 /* ---------- Subject bars ---------- */
 .subject-bars { display: grid; gap: 0.35rem; min-width: 0; }

@@ -1,11 +1,12 @@
-const KINDS = ['off', 'brown', 'pink', 'rain'];
+import { LOOP_START, RECORDINGS } from './recordings.js';
+
+const NOISES = ['brown', 'pink'];
+const KINDS = ['off', ...NOISES, ...Object.keys(RECORDINGS)];
 const FADE = 0.3;
 const CROSSFADE = 1.5;
 const DUCK_LEVEL = 0.35;
-const RAIN_BED_GAIN = 1.1;
-const DROP_LOOKAHEAD = 1.2;
-const DROP_TICK_MS = 300;
-const DROPS_PER_SECOND = 6;
+// Brings the generated noise down to the loudness of the recordings.
+const NOISE_LEVEL = 0.6;
 const CHIME_PEAK = 0.075;
 const CHIME_DECAY = 1.2;
 const E5 = 659.26, A5 = 880, CS6 = 1108.73, E6 = 1318.51;
@@ -20,7 +21,6 @@ const CUES = {
 };
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
-const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
 function ramp(param, value, seconds, now) {
   param.cancelScheduledValues(now);
@@ -42,8 +42,8 @@ export function createAmbience() {
   let epoch = 0;
   let offTimer = 0;
   let flagTimer = 0;
-  let dropTimer = 0;
-  let nextDrop = 0;
+  let tape = null;
+  let loaded = null;
   let idleTimer = 0;
   let chimeBusyUntil = 0;
   let armed = false;
@@ -64,28 +64,11 @@ export function createAmbience() {
     g = {
       brown: gain(0),
       pink: gain(0),
-      bed: gain(0),
-      drops: gain(0),
       duck: gain(ducked ? DUCK_LEVEL : 1),
       volume: gain(volumeCurve(volume)),
       master: gain(1),
     };
-    // Gentle band-limited rain bed taken from the pink output.
-    g.bedHP = c.createBiquadFilter();
-    g.bedHP.type = 'highpass';
-    g.bedHP.frequency.value = 280;
-    g.bedHP.Q.value = 0.6;
-    g.bedLP = c.createBiquadFilter();
-    g.bedLP.type = 'lowpass';
-    g.bedLP.frequency.value = 7500;
-    g.bedLP.Q.value = 0.5;
-    g.bedShelf = c.createBiquadFilter();
-    g.bedShelf.type = 'highshelf';
-    g.bedShelf.frequency.value = 2500;
-    g.bedShelf.gain.value = 4;
-    g.bedHP.connect(g.bedLP).connect(g.bedShelf).connect(g.bed);
-
-    for (const k of ['brown', 'pink', 'bed', 'drops']) g[k].connect(g.duck);
+    for (const k of NOISES) g[k].connect(g.duck);
     g.duck.connect(g.volume).connect(g.master).connect(c.destination);
 
     c.onstatechange = () => {
@@ -141,7 +124,6 @@ export function createAmbience() {
         outputChannelCount: [2, 2],
       });
       noiseNode.connect(g.pink, 0);
-      noiseNode.connect(g.bedHP, 0);
       noiseNode.connect(g.brown, 1);
       return true;
     });
@@ -158,65 +140,60 @@ export function createAmbience() {
     noiseNode?.port.postMessage({ pink, brown });
   }
 
-  function scheduleDrops() {
-    if (!ctx || ctx.state !== 'running' || appliedKind !== 'rain') return;
-    const horizon = ctx.currentTime + DROP_LOOKAHEAD;
-    if (nextDrop < ctx.currentTime) nextDrop = ctx.currentTime;
-    while (nextDrop < horizon) {
-      droplet(nextDrop);
-      nextDrop += -Math.log(1 - Math.random()) / DROPS_PER_SECOND;
-    }
+  /** The decoded recording. Only the latest one is kept: a minute of audio takes about 25 MB. */
+  function load(name) {
+    if (loaded?.name === name) return loaded.buffer;
+    const buffer = fetch(new URL(`../../sounds/${name}.mp3`, import.meta.url))
+      .then((res) => {
+        if (!res.ok) throw new Error(`${name}.mp3: ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((data) => ctx.decodeAudioData(data));
+    const mine = { name, buffer };
+    loaded = mine;
+    buffer.catch(() => {
+      if (loaded === mine) loaded = null;
+    });
+    return buffer;
   }
 
-  function droplet(t) {
-    const c = ctx;
-    const osc = c.createOscillator();
-    const env = c.createGain();
-    const pan = c.createStereoPanner();
-    const f = Math.exp(rand(Math.log(1600), Math.log(5200)));
-    const len = rand(0.025, 0.08);
-    osc.frequency.setValueAtTime(f, t);
-    osc.frequency.exponentialRampToValueAtTime(f * rand(1.15, 1.5), t + len * 0.6);
-    pan.pan.value = rand(-0.8, 0.8);
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(rand(0.015, 0.06), t + 0.003);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    osc.connect(env).connect(pan).connect(g.drops);
-    osc.start(t);
-    osc.stop(t + len + 0.02);
-    osc.onended = () => pan.disconnect();
+  function startTape(name, buffer, seconds) {
+    const length = RECORDINGS[name];
+    const source = ctx.createBufferSource();
+    const gain = makeGain(ctx, 0);
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = LOOP_START;
+    source.loopEnd = LOOP_START + length;
+    source.connect(gain).connect(g.duck);
+    // Not from the top every time, or each session would open with the same crackle.
+    source.start(0, LOOP_START + Math.random() * length);
+    ramp(gain.gain, 1, seconds, ctx.currentTime);
+    tape = { source, gain };
   }
 
-  function startDrops() {
-    if (dropTimer) return;
-    nextDrop = 0;
-    scheduleDrops();
-    dropTimer = setInterval(scheduleDrops, DROP_TICK_MS);
+  function dropTape(seconds) {
+    if (!tape) return;
+    const { source, gain } = tape;
+    tape = null;
+    ramp(gain.gain, 0, seconds, ctx.currentTime);
+    source.onended = () => gain.disconnect();
+    source.stop(ctx.currentTime + seconds + 0.05);
   }
 
-  function stopDrops() {
-    clearInterval(dropTimer);
-    dropTimer = 0;
-  }
-
-  function applyKind() {
+  function applyKind(buffer) {
     const c = ctx;
     if (!c || stopped) return;
     const now = c.currentTime;
     const dur = appliedKind === 'off' ? FADE : CROSSFADE;
     const prev = appliedKind;
     appliedKind = kind;
-    const wantPink = kind === 'pink' || kind === 'rain';
-    const prevPink = prev === 'pink' || prev === 'rain';
-    sendFlags(wantPink || prevPink, kind === 'brown' || prev === 'brown');
-    ramp(g.brown.gain, kind === 'brown' ? 1 : 0, dur, now);
-    ramp(g.pink.gain, kind === 'pink' ? 1 : 0, dur, now);
-    ramp(g.bed.gain, kind === 'rain' ? RAIN_BED_GAIN : 0, dur, now);
-    ramp(g.drops.gain, kind === 'rain' ? 1 : 0, dur, now);
-    if (kind === 'rain') startDrops();
-    else stopDrops();
+    sendFlags([kind, prev].includes('pink'), [kind, prev].includes('brown'));
+    for (const k of NOISES) ramp(g[k].gain, kind === k ? NOISE_LEVEL : 0, dur, now);
+    dropTape(dur);
+    if (buffer) startTape(kind, buffer, dur);
     clearTimeout(flagTimer);
-    flagTimer = setTimeout(() => sendFlags(wantPink, kind === 'brown'), (dur + 0.2) * 1000);
+    flagTimer = setTimeout(() => sendFlags(kind === 'pink', kind === 'brown'), (dur + 0.2) * 1000);
   }
 
   function maybeSuspend() {
@@ -241,13 +218,14 @@ export function createAmbience() {
       if (!ctx) return;
       const now = ctx.currentTime;
       appliedKind = 'off';
-      stopDrops();
       clearTimeout(flagTimer);
-      for (const k of ['brown', 'pink', 'bed', 'drops']) ramp(g[k].gain, 0, FADE, now);
+      for (const k of NOISES) ramp(g[k].gain, 0, FADE, now);
+      dropTape(FADE);
       offTimer = setTimeout(() => {
         if (mine !== epoch) return;
         sendFlags(false, false);
         dropNoise();
+        loaded = null;
         maybeSuspend();
       }, (FADE + 0.15) * 1000);
       return;
@@ -257,9 +235,12 @@ export function createAmbience() {
     if (!c) return;
     clearTimeout(idleTimer);
     wake(c);
-    ensureNoise(c).then((ok) => {
-      if (ok && mine === epoch && c === ctx) applyKind();
-    });
+    const current = () => mine === epoch && c === ctx;
+    if (NOISES.includes(next)) {
+      ensureNoise(c).then((ok) => { if (ok && current()) applyKind(); });
+    } else {
+      load(next).then((buffer) => { if (current()) applyKind(buffer); }, (err) => console.warn('ses', err));
+    }
   }
 
   function setVolume(v) {
@@ -329,13 +310,14 @@ export function createAmbience() {
     kind = 'off';
     appliedKind = 'off';
     for (const t of [offTimer, flagTimer, idleTimer]) clearTimeout(t);
-    stopDrops();
     disarm();
     chimeBusyUntil = 0;
     ctx = null;
     g = null;
     noiseNode = null;
     moduleReady = null;
+    tape = null;
+    loaded = null;
     if (!old) return;
     old.onstatechange = null;
     ramp(oldGraph.master.gain, 0, FADE, old.currentTime);
