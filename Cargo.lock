@@ -2664,7 +2664,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rahle"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "rahle-core",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "rahle-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

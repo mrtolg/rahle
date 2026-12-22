@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (22 December 2026)
+
+- New app icon, and a menu bar icon to match
+- The task and exam lists now stay hidden while a break runs, not only during focus
+
 ## 0.1.0 (21 December 2026)
 
 First version.
