@@ -47,5 +47,21 @@ export function createTimerReader() {
  */
 export function listsVisible(settings, timer, override = null) {
   const running = timer.status === 'running';
-  return override ?? (settings.lists === 'always' || (settings.lists === 'idle' && !running));
+  const bySetting = settings.lists === 'always' || (settings.lists === 'idle' && !running);
+  return override ?? (bySetting && !quietNow(settings, timer));
+}
+
+/** Whether the board is cleared down to the clock and the timer. */
+export function quietNow(settings, timer) {
+  return Boolean(settings.quiet_focus) && timer.phase === 'focus' && timer.status === 'running';
+}
+
+/**
+ * What becomes of the user's own show or hide when something changes. Lists
+ * shown by hand go back to the setting once the timer changes state; lists
+ * hidden by hand stay hidden until they are shown again.
+ */
+export function carryOverride(override, { settingChanged = false, timerChanged = false }) {
+  if (settingChanged || (timerChanged && override === true)) return null;
+  return override;
 }

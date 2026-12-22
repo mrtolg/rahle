@@ -15,7 +15,7 @@ import { state } from './state.js';
 import { renderStats, renderSubjects } from './stats.js';
 import { closeTaskForm, initTasks, openTaskForm, renderTasks } from './tasks.js';
 import { initTimer, liveFocusMs, renderTimer, togglePrimary } from './timer.js';
-import { listsVisible } from './timing.js';
+import { carryOverride, listsVisible, quietNow } from './timing.js';
 import { initTips } from './tip.js';
 
 const root = document.documentElement;
@@ -25,17 +25,19 @@ const weekButton = $('#btn-week');
 const weekSheet = createSheet($('#week-sheet'));
 const listsButton = $('#btn-lists');
 
-// The user's own show/hide choice, kept until the timer changes state.
+// The user's own show/hide choice; carryOverride says how long it lasts.
 let listsOverride = null;
-let listsKey = '';
+let settingKey = '';
+let timerKey = '';
 
 function applyLists() {
   const { settings, timer } = state.snap;
-  const key = `${settings.lists}|${timer.phase}|${timer.status}`;
-  if (key !== listsKey) {
-    listsKey = key;
-    listsOverride = null;
-  }
+  const setting = `${settings.lists}|${settings.quiet_focus}`;
+  const phase = `${timer.phase}|${timer.status}`;
+  listsOverride = carryOverride(listsOverride, { settingChanged: setting !== settingKey, timerChanged: phase !== timerKey });
+  settingKey = setting;
+  timerKey = phase;
+  root.dataset.quiet = quietNow(settings, timer) ? 'on' : 'off';
   const visible = listsVisible(settings, timer, listsOverride);
   if ((root.dataset.lists === 'on') === visible) return;
   // The readout grows or shrinks with the room; let it glide only for this change.
@@ -50,6 +52,20 @@ function applyLists() {
 function showLists(visible = true) {
   listsOverride = visible;
   applyLists();
+}
+
+// In quiet focus, moving the pointer brings the controls back for a moment.
+let peekTimer = 0;
+function peek() {
+  if (root.dataset.quiet !== 'on') return;
+  root.classList.add('peek');
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => root.classList.remove('peek'), 2500);
+}
+
+function toggleQuiet() {
+  const { settings } = state.snap;
+  api.settingsUpdate({ ...settings, quiet_focus: !settings.quiet_focus });
 }
 
 // Offsets in px, one step per minute, so no pixel stays lit for long.
@@ -133,6 +149,7 @@ const SHORTCUTS = {
   n: () => openNoteForm(),
   y: () => !isMini() && nextFace(),
   g: () => !isMini() && showLists(root.dataset.lists !== 'on'),
+  h: () => !isMini() && toggleQuiet(),
   t: () => !isMini() && (showLists(), openTaskForm()),
   d: () => !isMini() && (showLists(), openDeadlineForm()),
   i: () => !isMini() && weekSheet.show(),
@@ -207,6 +224,9 @@ async function boot() {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
   }
   document.addEventListener('keydown', onKey);
+  document.addEventListener('pointermove', peek);
+  // The webview's own menu (Back, Reload, Inspect) has no place in the app.
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#mini').addEventListener('dblclick', () => api.setMode('board'));
 
   apply(await api.snapshot());

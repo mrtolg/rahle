@@ -58,16 +58,18 @@ test('first run, a task, the timer, and a restart', { skip: process.platform !==
     const lists = () => app.page(`return document.documentElement.dataset.lists;`);
     await app.click('#btn-main');
     await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
+    // Ending a session by hand starts its break at once.
     await app.click('#btn-skip');
-    await app.until(`return document.documentElement.dataset.phase !== 'focus';`, 'the break to come up');
-    await app.click('#btn-main');
-    await app.until(`return document.documentElement.dataset.status === 'running';`, 'the break to run');
+    await app.until(`const { phase, status } = document.documentElement.dataset; return phase === 'break' && status === 'running';`, 'the break to run');
     assert.equal(await lists(), 'off');
-    // The controls move while the lists slide away; a click aimed mid-move misses.
-    await app.until(`const top = () => document.querySelector('#btn-reset').getBoundingClientRect().y; const before = top(); await new Promise((r) => setTimeout(r, 150)); return before === top();`, 'the board to settle');
     await app.click('#btn-reset');
     await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
     assert.equal(await lists(), 'on');
+  });
+
+  await t.test('a right click opens no browser menu', async () => {
+    const blocked = await app.page(`const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented;`);
+    assert.equal(blocked, true);
   });
 
   await t.test('tasks and settings survive a restart', async () => {

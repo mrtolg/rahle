@@ -183,6 +183,8 @@ pub struct Settings {
     /// While a phase is running or paused, the large display shows the timer
     /// instead of the time of day.
     pub hero_timer: bool,
+    /// While a focus phase runs, the board shows only the clock and the timer.
+    pub quiet_focus: bool,
     pub theme: Theme,
     pub accent: Accent,
     pub lists: ListsMode,
@@ -239,6 +241,7 @@ impl Default for Settings {
             show_seconds: false,
             clock_face: ClockFace::Plain,
             hero_timer: false,
+            quiet_focus: false,
             theme: Theme::System,
             accent: Accent::Amber,
             lists: ListsMode::Idle,

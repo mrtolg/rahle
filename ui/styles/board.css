@@ -426,3 +426,7 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
   .sheet, .scrim, .toast, .key, .field input[type="checkbox"]::before, html.lists-moving .face { transition: none; }
   .hero.landed .readout { animation: none; }
 }
+
+/* Quiet focus: only the clock and the timer stay; the pointer brings the rest back. */
+html[data-mode="board"] :is(.top, .actions, .ruler) { transition: opacity 300ms, visibility 300ms; }
+html[data-mode="board"][data-quiet="on"]:not(.peek) :is(.top, .actions, .ruler) { opacity: 0; visibility: hidden; }

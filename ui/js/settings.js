@@ -19,6 +19,7 @@ const GROUPS = [
     { key: 'clock_face', label: 'Saat yüzü', type: 'select', options: FACE_NAMES },
     { key: 'hero_timer', label: 'Seans sürerken kalan süreyi büyük göster', type: 'check' },
     { key: 'lists', label: 'Görevler ve sınavlar', type: 'select', options: LISTS },
+    { key: 'quiet_focus', label: 'Odak sürerken yalnızca saati göster ( H )', type: 'check' },
   ]],
   ['Zamanlayıcı', [
     { key: 'plan', label: 'Plan', type: 'select', options: PLAN_OPTIONS, read: planOf, write: withPlan },

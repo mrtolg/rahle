@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTimerReader, heroShowsTimer, isFlow, listsVisible, liveFocusMs } from './timing.js';
+import { carryOverride, createTimerReader, heroShowsTimer, isFlow, listsVisible, liveFocusMs, quietNow } from './timing.js';
 
 const MIN = 60e3;
 const settings = { timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, hero_timer: false, lists: 'idle' };
@@ -91,4 +91,22 @@ test('lists stay out of the way while a break runs, too', () => {
 test('the user’s own choice wins over the setting', () => {
   assert.equal(listsVisible({ lists: 'hidden' }, timer(), true), true);
   assert.equal(listsVisible({ lists: 'always' }, timer(), false), false);
+});
+
+test('hiding the lists by hand lasts until they are shown again', () => {
+  assert.equal(carryOverride(false, { timerChanged: true }), false);
+  assert.equal(carryOverride(true, { timerChanged: true }), null);
+  assert.equal(carryOverride(true, {}), true);
+  assert.equal(carryOverride(false, { settingChanged: true }), null);
+});
+
+test('quiet focus clears the board only while a focus phase runs', () => {
+  const quiet = { lists: 'always', quiet_focus: true };
+  assert.equal(quietNow(quiet, timer({ status: 'running' })), true);
+  assert.equal(quietNow(quiet, timer({ status: 'paused' })), false);
+  assert.equal(quietNow(quiet, timer({ phase: 'short_break', status: 'running' })), false);
+  assert.equal(quietNow({ lists: 'always' }, timer({ status: 'running' })), false);
+  assert.equal(listsVisible(quiet, timer({ status: 'running' })), false);
+  assert.equal(listsVisible(quiet, timer({ status: 'running' }), true), true);
+  assert.equal(listsVisible(quiet, timer()), true);
 });

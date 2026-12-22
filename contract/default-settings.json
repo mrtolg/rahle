@@ -9,6 +9,7 @@
   "show_seconds": false,
   "clock_face": "plain",
   "hero_timer": false,
+  "quiet_focus": false,
   "theme": "system",
   "accent": "amber",
   "lists": "idle",
