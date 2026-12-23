@@ -150,9 +150,9 @@ fn load_lines<T: DeserializeOwned>(dir: &Path, file: &str) -> Vec<T> {
         return Vec::new();
     };
     BufReader::new(file)
-        .lines()
+        .split(b'\n')
         .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_str(&line).ok())
+        .filter_map(|line| serde_json::from_slice(&line).ok())
         .collect()
 }
 
@@ -345,6 +345,24 @@ mod tests {
         drop(f);
         append_session(dir.path(), &session(3)).unwrap();
         assert_eq!(load_sessions(dir.path()), vec![session(1), session(3)]);
+    }
+
+    #[test]
+    fn a_line_cut_inside_a_letter_hides_only_itself() {
+        let dir = tempdir().unwrap();
+        append_session(dir.path(), &session(1)).unwrap();
+        let line = r#"{"start_ms":5,"end_ms":6,"subject":"Işık"}"#;
+        let cut = line.find('ş').unwrap() + 1;
+        let path = dir.path().join("sessions.jsonl");
+        let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(&line.as_bytes()[..cut]).unwrap();
+        drop(f);
+        append_session(dir.path(), &session(3)).unwrap();
+        append_session(dir.path(), &session(4)).unwrap();
+        assert_eq!(
+            load_sessions(dir.path()),
+            [session(1), session(3), session(4)]
+        );
     }
 
     #[test]
