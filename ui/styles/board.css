@@ -504,9 +504,10 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 }
 
 /* Quiet focus: only the clock stays; the pointer brings the rest back. An open
-   panel keeps its button on screen, and with it the panel. */
-html[data-mode="board"] :is(.top, .status, .task-now, .actions, .ruler) { transition: opacity 300ms, visibility 300ms; }
+   panel keeps its button on screen, and with it the panel. Coming back, the
+   controls are visible at once, so the Tab that called them can land on one. */
+html[data-mode="board"] :is(.top, .status, .task-now, .actions, .ruler) { transition: opacity 300ms; }
 html[data-mode="board"][data-quiet="on"]:not(.peek):not(:has(#board :popover-open)) {
-  & :is(.top, .status, .task-now, .actions, .ruler) { opacity: 0; visibility: hidden; }
+  & :is(.top, .status, .task-now, .actions, .ruler) { opacity: 0; visibility: hidden; transition: opacity 300ms, visibility 0s 300ms; }
   & body { cursor: none; }
 }
