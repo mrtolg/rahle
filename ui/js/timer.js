@@ -97,6 +97,10 @@ export function togglePrimary() {
 
 export function initTimer() {
   el.main.addEventListener('click', togglePrimary);
-  el.skip.addEventListener('click', () => api.skip());
+  el.skip.addEventListener('click', (e) => {
+    // The button that ends a session goes on to skip the break. A double click, or Space after a click, must not do both.
+    if (e.detail) el.skip.blur();
+    if (e.detail < 2) api.skip();
+  });
   el.reset.addEventListener('click', () => api.reset());
 }

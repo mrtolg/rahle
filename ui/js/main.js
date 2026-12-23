@@ -7,6 +7,7 @@ import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
 import { keyLabel } from './format.js';
 import { initHistory, openHistory, refreshHistory } from './history.js';
+import { shortcutKey } from './keys.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
 import { initSettings, openSettings, syncSettings } from './settings.js';
 import { initSetup, setupOpen, syncSetup, tickSetup } from './setup.js';
@@ -30,20 +31,23 @@ let timerKey = '';
 
 function applyLists() {
   const { settings, timer } = state.snap;
+  root.dataset.quiet = quietNow(settings, timer) ? 'on' : 'off';
+  // Hiding a form in use would turn the rest of the typing into shortcuts. The lists wait until it is left.
+  if (document.activeElement.closest('.lower form:not([hidden])')) return;
   const setting = `${settings.lists}|${settings.quiet_focus}`;
   const phase = `${timer.phase}|${timer.status}`;
   listsOverride = carryOverride(listsOverride, { settingChanged: setting !== settingKey, timerChanged: phase !== timerKey });
   settingKey = setting;
   timerKey = phase;
-  root.dataset.quiet = quietNow(settings, timer) ? 'on' : 'off';
   const visible = listsVisible(settings, timer, listsOverride);
-  if ((root.dataset.lists === 'on') === visible) return;
+  const lists = visible ? 'on' : 'off';
+  if (root.dataset.lists === lists) return;
   // The readout grows or shrinks with the room; let it glide only for this change.
   if (root.dataset.lists) {
     root.classList.add('lists-moving');
     setTimeout(() => root.classList.remove('lists-moving'), 600);
   }
-  root.dataset.lists = visible ? 'on' : 'off';
+  root.dataset.lists = lists;
   listsButton.setAttribute('aria-pressed', String(visible));
 }
 
@@ -52,7 +56,7 @@ function showLists(visible = true) {
   applyLists();
 }
 
-// In quiet focus, moving the pointer or changing the volume brings the rest back for a moment.
+// In quiet focus, using the pointer, pressing Tab or changing the volume brings the rest back for a moment.
 let peekTimer = 0;
 function peek() {
   if (root.dataset.quiet !== 'on') return;
@@ -167,9 +171,13 @@ function onKey(e) {
   if (e.key === 'Escape') {
     // An open menu or calendar closes by itself; leave what is under it alone.
     if (pickerOpen()) return;
-    if (closeTopmost()) e.preventDefault();
+    if (closeTopmost()) {
+      e.preventDefault();
+      applyLists();
+    }
     return;
   }
+  if (e.key === 'Tab') peek();
   if (e.defaultPrevented || typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -179,10 +187,10 @@ function onKey(e) {
   }
   if (e.code === 'Space' && !pressable(e.target)) {
     e.preventDefault();
-    togglePrimary();
+    if (!e.repeat) togglePrimary();
     return;
   }
-  const action = SHORTCUTS[e.key.toLowerCase()];
+  const action = SHORTCUTS[shortcutKey(e.key)];
   if (action && !e.repeat) {
     e.preventDefault();
     action();
@@ -227,7 +235,8 @@ async function boot() {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
   }
   document.addEventListener('keydown', onKey);
-  document.addEventListener('pointermove', peek);
+  for (const type of ['pointermove', 'click', 'wheel']) document.addEventListener(type, peek, { passive: true });
+  $('.lower').addEventListener('focusout', () => setTimeout(applyLists));
   // The webview's own menu (Back, Reload, Inspect) has no place in the app.
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#mini').addEventListener('dblclick', () => api.setMode('board'));
