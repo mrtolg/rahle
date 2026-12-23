@@ -56,9 +56,13 @@ function showLists(visible = true) {
   applyLists();
 }
 
+const PEEK_MS = 2500;
+// A control loses the focus when it hides, so the keyboard gets more time to use it.
+const KEYBOARD_PEEK_MS = 10000;
+
 // In quiet focus, using the pointer, pressing Tab or changing the volume brings the rest back for a moment.
 let peekTimer = 0;
-function peek(ms = 2500) {
+function peek(ms = PEEK_MS) {
   if (root.dataset.quiet !== 'on') return;
   root.classList.add('peek');
   clearTimeout(peekTimer);
@@ -177,8 +181,7 @@ function onKey(e) {
     }
     return;
   }
-  // A control loses the focus when it hides, so the keyboard gets more time to use it.
-  if (e.key === 'Tab') peek(10000);
+  if (e.key === 'Tab') peek(KEYBOARD_PEEK_MS);
   if (e.defaultPrevented || typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -245,7 +248,9 @@ async function boot() {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
   }
   document.addEventListener('keydown', onKey);
-  for (const type of ['pointermove', 'click', 'wheel']) document.addEventListener(type, () => peek(), { passive: true });
+  for (const type of ['pointermove', 'wheel']) document.addEventListener(type, () => peek(), { passive: true });
+  // Enter and Space click a button as well, with no click count.
+  document.addEventListener('click', (e) => peek(e.detail ? PEEK_MS : KEYBOARD_PEEK_MS));
   $('.lower').addEventListener('focusout', () => setTimeout(applyLists));
   // The webview's own menu (Back, Reload, Inspect) has no place in the app.
   document.addEventListener('contextmenu', (e) => e.preventDefault());
