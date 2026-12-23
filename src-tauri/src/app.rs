@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rahle_core::history;
 use rahle_core::idle::IdleWatch;
 use rahle_core::model::{
-    History, Id, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode, TimerState,
+    History, Id, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode,
 };
 use rahle_core::remarks::{remarks, Facts};
 use rahle_core::sessions;
@@ -36,6 +36,8 @@ pub struct Core {
     /// The task the timer was on when it was taken off the list.
     removed: Option<Task>,
     last_day: i64,
+    /// When the mark for a crash was last written.
+    last_alive: Ms,
     idle: IdleWatch,
     save_failure_reported: bool,
 }
@@ -81,32 +83,24 @@ impl Core {
             );
             notify(app, "Kayıtlı veriler okunamadı", &body);
         }
-        let mut data = loaded.state;
-
-        // A Running state on disk means the app did not exit cleanly, so the
-        // time since then can't be trusted as study time.
-        if data.timer.status == Status::Running {
-            data.timer = TimerState {
-                cycle: data.timer.cycle,
-                task_id: data.timer.task_id,
-                ..TimerState::default()
-            };
-        }
-
-        let sessions = store::load_sessions(&dir);
-        let done = store::load_done(&dir);
-        let timer = Timer::new(data.timer.clone());
-        Ok(Self {
-            dir,
-            data,
+        let data = loaded.state;
+        let (timer, cut_off) = Timer::restore(data.timer.clone(), store::take_alive(&dir));
+        let mut core = Self {
             timer,
-            sessions,
-            done,
+            data,
+            sessions: store::load_sessions(&dir),
+            done: store::load_done(&dir),
             removed: None,
             last_day: stats::local_day(now_ms(), utc_offset_min()),
+            last_alive: 0,
             idle: IdleWatch::default(),
             save_failure_reported: false,
-        })
+            dir,
+        };
+        if let Some(session) = cut_off {
+            core.record(app, session);
+        }
+        Ok(core)
     }
 
     pub fn snapshot(&mut self, now: Ms) -> Snapshot {
@@ -199,16 +193,18 @@ impl Core {
         }
     }
 
+    fn record(&mut self, app: &AppHandle, session: Session) {
+        let session = self.named(session);
+        if let Err(e) = store::append_session(&self.dir, &session) {
+            self.report_save_failure(app, &e);
+        }
+        self.sessions.push(session);
+    }
+
     pub fn apply(&mut self, app: &AppHandle, events: Vec<TimerEvent>) {
         for event in events {
             match event {
-                TimerEvent::SessionRecorded(session) => {
-                    let session = self.named(session);
-                    if let Err(e) = store::append_session(&self.dir, &session) {
-                        self.report_save_failure(app, &e);
-                    }
-                    self.sessions.push(session);
-                }
+                TimerEvent::SessionRecorded(session) => self.record(app, session),
                 TimerEvent::PhaseEnded { finished, next } => {
                     let _ = app.emit("phase-ended", json!({ "finished": finished, "next": next }));
                     if self.data.settings.notify {
@@ -287,6 +283,18 @@ impl Core {
             .check(idle as Ms, threshold, now, self.focus_running())
     }
 
+    /// Leaves a mark on disk every minute of focus, so that a crash or a power cut
+    /// costs no more than that.
+    fn mark_alive(&mut self, now: Ms) {
+        if !self.focus_running() || (now - self.last_alive).abs() < 60_000 {
+            return;
+        }
+        self.last_alive = now;
+        if let Err(e) = store::save_alive(&self.dir, now) {
+            eprintln!("could not write the crash mark: {e}");
+        }
+    }
+
     fn day_changed(&mut self, now: Ms) -> bool {
         let day = stats::local_day(now, utc_offset_min());
         let changed = day != self.last_day;
@@ -344,6 +352,7 @@ pub fn spawn_scheduler(app: AppHandle) {
             core.apply(&app, events);
             dirty |= core.day_changed(now);
             dirty |= core.check_idle(now);
+            core.mark_alive(now);
             if dirty {
                 core.commit(&app, now);
             }

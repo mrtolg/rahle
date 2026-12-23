@@ -35,8 +35,21 @@ fn is_long_break_due(cycle: u32, cfg: &Settings) -> bool {
 }
 
 impl Timer {
-    pub fn new(state: TimerState) -> Self {
-        Self { state }
+    /// Takes up a saved state. One that was left running means the app was cut
+    /// off: the phase is over, and the stretch up to the last sign of life at
+    /// `alive` comes back to be logged.
+    pub fn restore(state: TimerState, alive: Option<Ms>) -> (Self, Option<Session>) {
+        let mut timer = Self { state };
+        if timer.state.status != Status::Running {
+            return (timer, None);
+        }
+        let stretch = alive.and_then(|at| timer.running_stretch(at));
+        timer.state = TimerState {
+            cycle: timer.state.cycle,
+            task_id: timer.state.task_id,
+            ..TimerState::default()
+        };
+        (timer, stretch)
     }
 
     pub fn state(&self) -> &TimerState {
@@ -825,26 +838,50 @@ mod tests {
     }
 
     #[test]
-    fn restored_running_state_ticks_past_its_end() {
+    fn a_crash_costs_only_the_time_since_the_last_sign_of_life() {
         let c = cfg();
-        let mut a = picked(6);
-        a.start(1_000, &c);
-        let saved = a.state().clone();
+        let mut before = picked(6);
+        before.start(0, &c);
+        before.tick(25 * M, &c);
+        before.skip(25 * M, &c);
+        let state = before.state().clone();
 
-        let mut b = Timer::new(saved);
-        assert_eq!(b.next_deadline(), Some(1_000 + 25 * M));
-        let ev = b.tick(1_000 + 90 * M, &c);
+        let (t, stretch) = Timer::restore(state.clone(), Some(40 * M));
         assert_eq!(
-            sessions(&ev),
-            vec![&Session {
-                start_ms: 1_000,
-                end_ms: 1_000 + 25 * M,
+            stretch,
+            Some(Session {
+                start_ms: 25 * M,
+                end_ms: 40 * M,
                 task_id: Some(6),
                 task: None,
                 subject: None
-            }]
+            })
         );
-        assert_eq!(ended(&ev), Some((Phase::Focus, Phase::ShortBreak)));
+        let rest = TimerState {
+            cycle: 1,
+            task_id: Some(6),
+            ..TimerState::default()
+        };
+        assert_eq!(t.state(), &rest);
+
+        // The sign of life is no use when it is missing or from an earlier stretch.
+        for alive in [None, Some(20 * M)] {
+            let (t, stretch) = Timer::restore(state.clone(), alive);
+            assert_eq!(stretch, None);
+            assert_eq!(t.state(), &rest);
+        }
+        let (_, stretch) = Timer::restore(state, Some(90 * M));
+        assert_eq!(stretch.unwrap().end_ms, 50 * M);
+    }
+
+    #[test]
+    fn a_paused_phase_goes_on_after_a_restart() {
+        let mut before = Timer::default();
+        before.start(0, &cfg());
+        before.pause(10 * M);
+        let (t, stretch) = Timer::restore(before.state().clone(), Some(9 * M));
+        assert_eq!(stretch, None);
+        assert_eq!(t.state(), before.state());
     }
 
     fn spans(events: &[TimerEvent]) -> Vec<(Ms, Ms)> {

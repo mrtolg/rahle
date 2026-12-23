@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::model::{Away, Deadline, Id, Note, Session, Settings, Task, TimerState};
+use crate::model::{Away, Deadline, Id, Ms, Note, Session, Settings, Task, TimerState};
 use crate::sessions::without;
 
 pub const VERSION: u32 = 1;
@@ -14,6 +14,7 @@ const STATE_FILE: &str = "state.json";
 const SESSIONS_FILE: &str = "sessions.jsonl";
 const AWAY_FILE: &str = "away.jsonl";
 const DONE_FILE: &str = "done.jsonl";
+const ALIVE_FILE: &str = "alive";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -136,6 +137,21 @@ pub fn load_done(dir: &Path) -> Vec<Task> {
         }
     }
     tasks
+}
+
+/// Leaves a mark that the app was still running at `now`.
+pub fn save_alive(dir: &Path, now: Ms) -> io::Result<()> {
+    let mut file = File::create(dir.join(ALIVE_FILE))?;
+    file.write_all(now.to_string().as_bytes())?;
+    file.sync_all()
+}
+
+/// Reads the mark and removes it, so that one crash is not made good twice.
+pub fn take_alive(dir: &Path) -> Option<Ms> {
+    let path = dir.join(ALIVE_FILE);
+    let mark = fs::read_to_string(&path).ok()?;
+    let _ = fs::remove_file(path);
+    mark.parse().ok()
 }
 
 fn append_line<T: Serialize>(dir: &Path, file: &str, value: &T) -> io::Result<()> {
@@ -492,6 +508,18 @@ mod tests {
             fs::read(dir.path().join("sessions.jsonl")).unwrap(),
             written
         );
+    }
+
+    #[test]
+    fn the_sign_of_life_is_read_once() {
+        let dir = tempdir().unwrap();
+        assert_eq!(take_alive(dir.path()), None);
+        save_alive(dir.path(), 1_000).unwrap();
+        save_alive(dir.path(), 61_000).unwrap();
+        assert_eq!(take_alive(dir.path()), Some(61_000));
+        assert_eq!(take_alive(dir.path()), None);
+        fs::write(dir.path().join("alive"), "").unwrap();
+        assert_eq!(take_alive(dir.path()), None);
     }
 
     #[test]
