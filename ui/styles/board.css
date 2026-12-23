@@ -146,9 +146,13 @@ input[type="range"] { accent-color: var(--fg); }
 /* Header */
 
 .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2rem; }
-.dateline { display: flex; align-items: baseline; gap: 0.9em; color: var(--muted); font-size: 1.1rem; }
+.dateline { flex: none; display: flex; align-items: baseline; gap: 0.9em; color: var(--muted); font-size: 1.1rem; white-space: nowrap; }
 #top-time { color: var(--fg); font-weight: 500; }
-.tools { display: flex; align-items: center; gap: 0.35rem; }
+.tools { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+/* When a long date leaves too little room, only the name of the sound is cut short. */
+.tools > .icon, #btn-week { flex: none; }
+#btn-week { white-space: nowrap; }
+#snd-name { overflow: hidden; text-overflow: ellipsis; }
 
 /* Ambient sound */
 
