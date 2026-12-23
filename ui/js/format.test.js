@@ -38,9 +38,9 @@ test('countdownText switches to hours under 48 h', () => {
   assert.equal(countdownText(-H), 'geçti');
 });
 
-test('dateLine is Turkish', () => {
-  assert.equal(dateLine(new Date(2026, 11, 21)), 'Pazartesi, 21 Aralık');
-  assert.equal(dateLine(new Date(2026, 0, 4)), 'Pazar, 4 Ocak');
+test('dateLine is Turkish, the weekday last', () => {
+  assert.equal(dateLine(new Date(2026, 11, 21)), '21 Aralık Pazartesi');
+  assert.equal(dateLine(new Date(2026, 0, 4)), '4 Ocak Pazar');
 });
 
 test('clockParts handles 24 h, 12 h and seconds', () => {

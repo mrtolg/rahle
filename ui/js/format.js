@@ -57,7 +57,7 @@ export function countdownText(ms) {
 }
 
 export function dateLine(date) {
-  return `${DAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${DAYS[date.getDay()]}`;
 }
 
 /** "Bu hafta", "Geçen hafta", then dates: "21–27 Aralık", "30 Kasım – 6 Aralık". */
