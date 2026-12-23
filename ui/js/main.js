@@ -205,8 +205,10 @@ function syncIdlePrompt({ away, settings }) {
   if (asking) setText($('#idle-text'), awayText(away, settings.hour24));
   idlePrompt.hidden = !asking;
   if (!appears) return;
-  // An open panel would cover the question, and gives the focus back as it closes.
-  document.querySelector(':popover-open')?.hidePopover();
+  // An open panel would cover the question. A field in it is left first, or closing may keep the focus there.
+  const panel = document.querySelector(':popover-open');
+  if (panel?.contains(document.activeElement)) document.activeElement.blur();
+  panel?.hidePopover();
   closeSheet();
   // Not on a button: the next Space or Enter would answer before the question is read.
   if (!typing(document.activeElement)) idlePrompt.focus();
