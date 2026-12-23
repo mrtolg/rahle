@@ -85,6 +85,7 @@ impl Core {
         if data.timer.status == Status::Running {
             data.timer = TimerState {
                 cycle: data.timer.cycle,
+                task_id: data.timer.task_id,
                 ..TimerState::default()
             };
         }
@@ -108,6 +109,7 @@ impl Core {
         let offset = utc_offset_min();
         let today = stats::local_day(now, offset);
         self.archive_done(today, offset);
+        self.timer.forget_missing(&self.data.tasks);
         Snapshot {
             settings: self.data.settings.clone(),
             timer: self.timer.state().clone(),
@@ -183,6 +185,9 @@ impl Core {
             }
             if let Err(e) = store::append_done(&self.dir, &task) {
                 eprintln!("could not archive a finished task: {e}");
+                // It stays in the list until the archive has it.
+                self.data.tasks.push(task);
+                continue;
             }
             self.done.push(task);
         }
@@ -217,8 +222,8 @@ impl Core {
 
     /// Persists the current state and tells the UI about it.
     pub fn commit(&mut self, app: &AppHandle, now: Ms) {
-        self.data.timer = self.timer.state().clone();
         let snapshot = self.snapshot(now);
+        self.data.timer = snapshot.timer.clone();
         match store::save_state(&self.dir, &self.data) {
             Ok(()) => self.save_failure_reported = false,
             Err(e) => self.report_save_failure(app, &e),

@@ -65,6 +65,7 @@ fn main() {
             commands::idle_answer,
             commands::task_add,
             commands::task_toggle,
+            commands::task_select,
             commands::task_remove,
             commands::task_move,
             commands::deadline_add,

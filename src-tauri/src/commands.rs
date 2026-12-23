@@ -32,12 +32,8 @@ pub fn get_history(app: AppHandle, weeks_back: u32) -> History {
 }
 
 #[tauri::command]
-pub fn timer_start(app: AppHandle, task_id: Option<Id>) {
-    mutate(&app, |core, now| {
-        let task_id = task_id.filter(|id| core.data.tasks.iter().any(|t| t.id == *id));
-        let events = core.timer.start(now, &core.data.settings, task_id);
-        core.apply(&app, events);
-    });
+pub fn timer_start(app: AppHandle) {
+    mutate(&app, |core, now| core.timer.start(now, &core.data.settings));
 }
 
 #[tauri::command]
@@ -107,6 +103,15 @@ pub fn task_toggle(app: AppHandle, id: Id) {
             task.done = !task.done;
             task.done_at_ms = task.done.then_some(now);
         }
+    });
+}
+
+#[tauri::command]
+pub fn task_select(app: AppHandle, id: Option<Id>) {
+    mutate(&app, |core, now| {
+        let id = id.filter(|id| core.data.tasks.iter().any(|t| t.id == *id));
+        let events = core.timer.select(id, now);
+        core.apply(&app, events);
     });
 }
 
