@@ -63,15 +63,15 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> bool {
         .is_ok()
 }
 
-/// A backup or antivirus program can hold a file for a moment, so a failed read is tried again.
-fn patiently<T>(read: impl Fn() -> io::Result<T>) -> io::Result<T> {
+/// A backup or antivirus program can hold a file for a moment, so what fails is tried again.
+fn patiently<T>(mut access: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     for _ in 0..10 {
-        if let Ok(value) = read() {
+        if let Ok(value) = access() {
             return Ok(value);
         }
         std::thread::sleep(Duration::from_millis(300));
     }
-    read()
+    access()
 }
 
 impl Core {
@@ -235,16 +235,20 @@ impl Core {
     pub fn commit(&mut self, app: &AppHandle, now: Ms) {
         let snapshot = self.snapshot(now);
         self.data.timer = snapshot.timer.clone();
+        match self.save() {
+            Ok(()) => self.save_failed = false,
+            Err(e) => self.report_save_failure(app, &e),
+        }
+        let _ = app.emit("snapshot", snapshot);
+    }
+
+    fn save(&mut self) -> io::Result<()> {
         // Both are tried, also when the first one fails.
         let logged = self.log.write();
         let saved = store::save_state(&self.dir, &self.data);
         let gap = !self.focus_running() || self.data.idle.in_progress();
         self.gap_unsaved = saved.is_err() && (self.gap_unsaved || gap);
-        match logged.and(saved) {
-            Ok(()) => self.save_failed = false,
-            Err(e) => self.report_save_failure(app, &e),
-        }
-        let _ = app.emit("snapshot", snapshot);
+        logged.and(saved)
     }
 
     pub fn remove_task(&mut self, id: Id) {
@@ -283,6 +287,10 @@ impl Core {
         let events = self.timer.pause(now);
         self.apply(app, events);
         self.commit(app, now);
+        if self.save_failed {
+            // The scheduler won't get another turn to make up for it.
+            let _ = patiently(|| self.save());
+        }
     }
 
     /// True when there is something new to save.
