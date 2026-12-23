@@ -19,7 +19,6 @@ const root = document.documentElement;
 let announced = '';
 let cycleKey = '';
 
-export { heroShowsTimer, isFlow, liveFocusMs };
 export const readTimer = createTimerReader();
 
 function mainLabel({ phase, status }) {

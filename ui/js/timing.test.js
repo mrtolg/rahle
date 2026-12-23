@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOverride, createTimerReader, heroShowsTimer, isFlow, listsVisible, liveFocusMs, quietNow } from './timing.js';
+import {
+  awayText, carryOverride, countSittings, createBreakCounter, createTimerReader, heroShowsTimer, isFlow, listsVisible, liveFocusMs, quietNow,
+} from './timing.js';
 
 const MIN = 60e3;
 const settings = { timer_mode: 'pomodoro', focus_min: 25, short_break_min: 5, long_break_min: 15, hero_timer: false, lists: 'idle' };
@@ -109,4 +111,29 @@ test('quiet focus clears the board only while a focus phase runs', () => {
   assert.equal(listsVisible(quiet, timer({ status: 'running' })), false);
   assert.equal(listsVisible(quiet, timer({ status: 'running' }), true), true);
   assert.equal(listsVisible(quiet, timer()), true);
+});
+
+test('a short pause or a change of task does not start another sitting', () => {
+  assert.equal(countSittings([]), 0);
+  assert.equal(countSittings([[0, 10 * MIN]]), 1);
+  assert.equal(countSittings([[0, 10 * MIN], [10 * MIN, 15 * MIN], [17 * MIN - 1, 25 * MIN]]), 1);
+  assert.equal(countSittings([[0, 10 * MIN], [12 * MIN, 25 * MIN]]), 2);
+});
+
+test('breaks are numbered from zero, however often each one is drawn', () => {
+  const turn = createBreakCounter();
+  turn('focus');
+  assert.equal(turn('short_break'), 0);
+  assert.equal(turn('short_break'), 0);
+  turn('focus');
+  assert.equal(turn('long_break'), 1);
+  assert.equal(createBreakCounter()('short_break'), 0, 'the app can also be opened during a break');
+});
+
+test('the question about an absence says when it was, or how long when there were several', () => {
+  const away = (fromHour, fromMin, toHour, toMin) =>
+    ({ from_ms: new Date(2026, 11, 21, fromHour, fromMin).getTime(), to_ms: new Date(2026, 11, 21, toHour, toMin).getTime() });
+  assert.equal(awayText([away(10, 18, 10, 31)], true), '10:18 ile 10:31 arasında hareket yoktu. Çalışıyor muydun?');
+  assert.equal(awayText([away(12, 58, 14, 5)], false), '12:58 ile 2:05 arasında hareket yoktu. Çalışıyor muydun?');
+  assert.equal(awayText([away(10, 18, 10, 31), away(12, 0, 13, 0)], true), 'Toplam 1 sa 13 dk hareket yoktu. Çalışıyor muydun?');
 });

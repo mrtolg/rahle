@@ -5,7 +5,7 @@ import { closeDeadlineForm, initDeadlines, openDeadlineForm, renderDeadlines } f
 import { renderDayline } from './dayline.js';
 import { $, setText } from './dom.js';
 import { FACES } from './faces.js';
-import { durationText, keyLabel } from './format.js';
+import { keyLabel } from './format.js';
 import { initHistory, openHistory, refreshHistory } from './history.js';
 import { closeNoteForm, initNotes, openNoteForm, renderNotes } from './notes.js';
 import { initSettings, openSettings, syncSettings } from './settings.js';
@@ -14,14 +14,13 @@ import { closeSheet, sheetOpen } from './sheet.js';
 import { chime, initSound, nudgeLevel, syncSound, toggleSoundPanel } from './sound.js';
 import { state } from './state.js';
 import { closeTaskForm, initTasks, openTaskForm, renderTasks } from './tasks.js';
-import { initTimer, liveFocusMs, renderTimer, togglePrimary } from './timer.js';
-import { carryOverride, listsVisible, quietNow } from './timing.js';
+import { initTimer, renderTimer, togglePrimary } from './timer.js';
+import { awayText, carryOverride, listsVisible, quietNow } from './timing.js';
 import { initTips } from './tip.js';
 
 const root = document.documentElement;
 const idlePrompt = $('#idle-prompt');
 const hero = $('#hero');
-const weekButton = $('#btn-week');
 const listsButton = $('#btn-lists');
 
 // The user's own show/hide choice; carryOverride says how long it lasts.
@@ -89,8 +88,6 @@ function tick(date, force) {
   renderClock(date, snap);
   tickSetup(date);
   renderTimer(snap, now);
-  const today = snap.today.focus_ms + liveFocusMs(snap, now);
-  setText(weekButton, today >= 60000 ? `Bugün ${durationText(today)}` : 'Çalışma kaydı');
   const minute = Math.floor(now / 60000);
   if (force || minute !== lastMinute) {
     lastMinute = minute;
@@ -111,9 +108,7 @@ function apply(snap) {
   phaseEnded = false;
   state.snap = snap;
   if (cue) chime(cue);
-  const { timer, settings } = snap;
-  if (timer.status !== 'idle' && timer.phase === 'focus') state.selectedTaskId = timer.task_id;
-  if (timer.status !== 'running' || timer.phase !== 'focus') idlePrompt.hidden = true;
+  const { settings } = snap;
   root.dataset.mode = settings.window_mode;
   root.dataset.theme = settings.theme;
   root.dataset.accent = settings.accent;
@@ -124,6 +119,7 @@ function apply(snap) {
   syncSettings(settings);
   syncSetup(snap);
   syncSound();
+  syncIdlePrompt(snap);
   ticker.kick();
 }
 
@@ -193,17 +189,16 @@ function onKey(e) {
   }
 }
 
-function initIdlePrompt() {
-  const answer = (stillWorking) => {
-    idlePrompt.hidden = true;
-    api.idleAnswer(stillWorking);
-  };
-  $('#idle-yes').addEventListener('click', () => answer(true));
-  $('#idle-no').addEventListener('click', () => answer(false));
-  on('idle-prompt', () => {
-    idlePrompt.hidden = false;
-    $('#idle-yes').focus();
-  });
+/** Asks about time without input for as long as the core has some that nobody has explained. */
+function syncIdlePrompt({ away, settings }) {
+  const asking = away.length > 0;
+  const appears = asking && idlePrompt.hidden;
+  if (asking) setText($('#idle-text'), awayText(away, settings.hour24));
+  idlePrompt.hidden = !asking;
+  if (!appears) return;
+  closeSheet();
+  // Not on a button: the next Space or Enter would answer before the question is read.
+  if (!typing(document.activeElement)) idlePrompt.focus();
 }
 
 function onPhaseEnded() {
@@ -223,9 +218,10 @@ async function boot() {
   initSetup();
   initSound();
   initHistory();
-  initIdlePrompt();
   initTips();
-  weekButton.addEventListener('click', openHistory);
+  $('#idle-yes').addEventListener('click', () => api.idleAnswer(true));
+  $('#idle-no').addEventListener('click', () => api.idleAnswer(false));
+  $('#btn-week').addEventListener('click', openHistory);
   listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
   if (/Mac/.test(navigator.platform)) {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
@@ -239,7 +235,7 @@ async function boot() {
   apply(await api.snapshot());
   on('snapshot', apply);
   on('phase-ended', onPhaseEnded);
-  on('note-prompt', openNoteForm);
+  on('note-prompt', () => { closeSheet(); openNoteForm(); });
 }
 
 boot();

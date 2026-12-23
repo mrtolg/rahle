@@ -1,5 +1,7 @@
 // What the timer state means for the screen. No DOM in here, so it can be tested.
-import { elapsedText, remainingText } from './format.js';
+import { clockParts, durationText, elapsedText, remainingText } from './format.js';
+
+const MIN = 60e3;
 
 export const isFlow = ({ timer, settings }) =>
   timer.phase === 'focus' && (timer.status === 'idle' ? settings.timer_mode === 'flow' : timer.mode === 'flow');
@@ -13,7 +15,7 @@ export function liveFocusMs({ timer }, now) {
 export const heroShowsTimer = ({ timer, settings }) => settings.hero_timer && timer.status !== 'idle';
 
 const configuredMs = ({ timer, settings }) =>
-  60000 * (timer.phase === 'focus' ? settings.focus_min : timer.phase === 'short_break' ? settings.short_break_min : settings.long_break_min);
+  MIN * (timer.phase === 'focus' ? settings.focus_min : timer.phase === 'short_break' ? settings.short_break_min : settings.long_break_min);
 
 /**
  * Returns `read(snap, now)`: the timer as the UI shows it, elapsed time in flow
@@ -64,4 +66,28 @@ export function quietNow(settings, timer) {
 export function carryOverride(override, { settingChanged = false, timerChanged = false }) {
   if (settingChanged || (timerChanged && override === true)) return null;
   return override;
+}
+
+/** How many times someone sat down to work. Like in the core's remarks, a pause under two minutes doesn't count as getting up. */
+export const countSittings = (spans) =>
+  spans.filter(([start], i) => i === 0 || start - spans[i - 1][1] >= 2 * MIN).length;
+
+/** Returns `turn(phase)`, which numbers the breaks from 0, so that the remarks shown in them can take turns. */
+export function createBreakCounter() {
+  let breaks = 0;
+  let last = 'focus';
+  return (phase) => {
+    if (phase !== 'focus' && last === 'focus') breaks += 1;
+    last = phase;
+    return breaks - 1;
+  };
+}
+
+/** The question about time without input: when it was, or how long in all if there were several stretches. */
+export function awayText(away, hour24) {
+  const time = (ms) => clockParts(new Date(ms), { hour24, seconds: false }).hm;
+  const when = away.length === 1
+    ? `${time(away[0].from_ms)} ile ${time(away[0].to_ms)} arasında`
+    : `Toplam ${durationText(away.reduce((sum, a) => sum + a.to_ms - a.from_ms, 0))}`;
+  return `${when} hareket yoktu. Çalışıyor muydun?`;
 }
