@@ -17,7 +17,7 @@ const GROUPS = [
     { key: 'theme', label: 'Tema', type: 'select', options: THEMES },
     { key: 'accent', label: 'Renk', type: 'swatch', options: ACCENTS },
     { key: 'clock_face', label: 'Saat yüzü', type: 'select', options: FACE_NAMES },
-    { key: 'hero_timer', label: 'Seans sürerken kalan süreyi büyük göster', type: 'check' },
+    { key: 'hero_timer', label: 'Zamanlayıcı çalışırken süreyi büyük göster', type: 'check' },
     { key: 'lists', label: 'Görevler ve sınavlar', type: 'select', options: LISTS },
     { key: 'quiet_focus', label: 'Odak sürerken yalnızca saati göster ( H )', type: 'check' },
   ]],
