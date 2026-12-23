@@ -124,6 +124,7 @@ impl Core {
             week: stats::week_stats(&self.sessions, today, offset),
             pace: stats::pace(&self.data.deadlines, &self.sessions, now, offset),
             remarks: self.remarks(&self.sessions_until(now), now, offset),
+            away: self.idle.pending().to_vec(),
             now_ms: now,
             utc_offset_min: offset,
         }
@@ -250,16 +251,22 @@ impl Core {
         self.timer.toggle(now, &self.data.settings)
     }
 
-    /// Pauses at the moment input stopped, so idle time isn't logged as study.
-    pub fn pause_at_idle_start(&mut self, now: Ms) -> Vec<TimerEvent> {
-        match self.idle.settle() {
-            Some(since) => self.timer.pause_since(since, now),
-            None => self.timer.pause(now),
+    /// The user's word on every absence up to now: study all the same, or time
+    /// that has to come out of the log.
+    pub fn answer_idle(&mut self, app: &AppHandle, still_working: bool, now: Ms) {
+        self.check_idle(now);
+        let away = self.idle.settle(now);
+        if still_working {
+            return;
         }
-    }
-
-    pub fn keep_idle_time(&mut self) {
-        self.idle.settle();
+        let events = self.timer.pause_without(&away, now);
+        self.apply(app, events);
+        for stretch in &away {
+            if let Err(e) = store::append_away(&self.dir, stretch) {
+                self.report_save_failure(app, &e);
+            }
+        }
+        self.sessions = sessions::without(std::mem::take(&mut self.sessions), &away);
     }
 
     fn focus_running(&self) -> bool {
@@ -267,16 +274,17 @@ impl Core {
         s.status == Status::Running && s.phase == Phase::Focus
     }
 
-    fn check_idle(&mut self, app: &AppHandle, now: Ms) {
-        if !(self.data.settings.idle_check && self.focus_running()) {
-            self.idle.settle();
-            return;
+    /// True when there is something new to ask about, or an open question goes away.
+    fn check_idle(&mut self, now: Ms) -> bool {
+        if !self.data.settings.idle_check {
+            return !self.idle.settle(now).is_empty();
         }
-        let Some(idle) = idle::idle_ms() else { return };
-        let threshold = Ms::from(self.data.settings.idle_minutes.max(1)) * 60_000;
-        if self.idle.check(idle as Ms, threshold, now) {
-            let _ = app.emit("idle-prompt", ());
-        }
+        let Some(idle) = idle::idle_ms() else {
+            return false;
+        };
+        let threshold = Ms::from(self.data.settings.idle_minutes) * 60_000;
+        self.idle
+            .check(idle as Ms, threshold, now, self.focus_running())
     }
 
     fn day_changed(&mut self, now: Ms) -> bool {
@@ -287,11 +295,9 @@ impl Core {
     }
 
     fn next_wait(&self, now: Ms) -> Duration {
-        let poll = if self.data.settings.idle_check && self.focus_running() {
-            15_000
-        } else {
-            60_000
-        };
+        let watching =
+            self.data.settings.idle_check && (self.focus_running() || self.idle.in_progress());
+        let poll = if watching { 15_000 } else { 60_000 };
         let until_deadline = self
             .timer
             .next_deadline()
@@ -337,7 +343,7 @@ pub fn spawn_scheduler(app: AppHandle) {
             let mut dirty = !events.is_empty();
             core.apply(&app, events);
             dirty |= core.day_changed(now);
-            core.check_idle(&app, now);
+            dirty |= core.check_idle(now);
             if dirty {
                 core.commit(&app, now);
             }

@@ -73,6 +73,13 @@ pub struct Session {
     pub subject: Option<String>,
 }
 
+/// A stretch without keyboard or mouse input.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Away {
+    pub from_ms: Ms,
+    pub to_ms: Ms,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Task {
     pub id: Id,
@@ -440,6 +447,9 @@ pub struct Snapshot {
     pub pace: Vec<Pace>,
     /// Most pressing first.
     pub remarks: Vec<Remark>,
+    /// Absences during focus that the user has not said anything about yet,
+    /// oldest first.
+    pub away: Vec<Away>,
     pub now_ms: Ms,
     pub utc_offset_min: i32,
 }

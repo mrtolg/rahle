@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::model::{Deadline, Id, Note, Session, Settings, Task, TimerState};
+use crate::model::{Away, Deadline, Id, Note, Session, Settings, Task, TimerState};
+use crate::sessions::without;
 
 pub const VERSION: u32 = 1;
 
 const STATE_FILE: &str = "state.json";
 const SESSIONS_FILE: &str = "sessions.jsonl";
+const AWAY_FILE: &str = "away.jsonl";
 const DONE_FILE: &str = "done.jsonl";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -111,7 +113,13 @@ pub fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
 }
 
 pub fn load_sessions(dir: &Path) -> Vec<Session> {
-    load_lines(dir, SESSIONS_FILE)
+    without(load_lines(dir, SESSIONS_FILE), &load_lines(dir, AWAY_FILE))
+}
+
+/// Notes time that turned out not to be study. The sessions around it stay as
+/// they were written and are cut when they are read.
+pub fn append_away(dir: &Path, away: &Away) -> io::Result<()> {
+    append_line(dir, AWAY_FILE, away)
 }
 
 /// Archives a finished task that is leaving the list.
@@ -458,6 +466,31 @@ mod tests {
                 task: None,
                 subject: None
             }]
+        );
+    }
+
+    #[test]
+    fn time_away_is_cut_from_the_log_without_rewriting_it() {
+        let dir = tempdir().unwrap();
+        let hour = Session {
+            end_ms: 3_600_000,
+            ..session(0)
+        };
+        append_session(dir.path(), &hour).unwrap();
+        let written = fs::read(dir.path().join("sessions.jsonl")).unwrap();
+        let away = Away {
+            from_ms: 600_000,
+            to_ms: 1_200_000,
+        };
+        append_away(dir.path(), &away).unwrap();
+        let spans: Vec<_> = load_sessions(dir.path())
+            .iter()
+            .map(|s| (s.start_ms, s.end_ms))
+            .collect();
+        assert_eq!(spans, [(0, 600_000), (1_200_000, 3_600_000)]);
+        assert_eq!(
+            fs::read(dir.path().join("sessions.jsonl")).unwrap(),
+            written
         );
     }
 

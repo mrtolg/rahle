@@ -1,7 +1,8 @@
-use crate::model::{Id, Ms, Phase, Session, Settings, Status, Task, TimerMode, TimerState};
+use crate::model::{Away, Id, Ms, Phase, Session, Settings, Status, Task, TimerMode, TimerState};
+use crate::sessions::without;
 
 const MIN_MS: Ms = 60_000;
-const MIN_SESSION_MS: Ms = 1_000;
+pub(crate) const MIN_SESSION_MS: Ms = 1_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TimerEvent {
@@ -91,15 +92,23 @@ impl Timer {
         events
     }
 
-    /// Pauses as of `idle_since`, the moment input stopped, so that time away
-    /// from the desk isn't logged as study.
-    pub fn pause_since(&mut self, idle_since: Ms, now: Ms) -> Vec<TimerEvent> {
-        let at = match self.state.segment_started_at_ms {
-            // Not `clamp`: it panics when the clock was set back and `start` is after `now`.
-            Some(start) => idle_since.max(start).min(now),
-            None => now,
-        };
-        self.pause(at)
+    /// Pauses running focus after an absence. The whole stretch is recorded; what
+    /// was spent `away` is given back to the countdown and not counted as worked.
+    pub fn pause_without(&mut self, away: &[Away], now: Ms) -> Vec<TimerEvent> {
+        if self.state.phase != Phase::Focus {
+            return Vec::new();
+        }
+        let lost = self.running_stretch(now).map_or(0, |stretch| {
+            let whole = stretch.end_ms - stretch.start_ms;
+            let kept = without(vec![stretch], away);
+            whole - kept.iter().map(|s| s.end_ms - s.start_ms).sum::<Ms>()
+        });
+        let events = self.pause(now);
+        self.state.elapsed_ms -= lost;
+        if let Some(left) = &mut self.state.remaining_ms {
+            *left += lost;
+        }
+        events
     }
 
     /// What the one start/pause control does: start when idle, otherwise pause or resume.
@@ -846,14 +855,6 @@ mod tests {
     }
 
     #[test]
-    fn pause_since_survives_a_clock_that_was_set_back() {
-        let mut t = Timer::default();
-        t.start(10 * M, &cfg());
-        assert!(spans(&t.pause_since(4 * M, 5 * M)).is_empty());
-        assert_eq!(t.state().status, Status::Paused);
-    }
-
-    #[test]
     fn toggle_starts_pauses_and_resumes() {
         let mut t = Timer::default();
         t.toggle(0, &cfg());
@@ -865,27 +866,63 @@ mod tests {
         assert_eq!(t.state().ends_at_ms, Some(26 * M));
     }
 
-    #[test]
-    fn pause_since_ends_the_session_when_input_stopped() {
-        let mut t = Timer::default();
-        t.start(0, &cfg());
-        let events = t.pause_since(5 * M, 15 * M);
-        assert_eq!(spans(&events), vec![(0, 5 * M)]);
-        assert_eq!(t.state().status, Status::Paused);
+    fn away(from: Ms, to: Ms) -> Away {
+        Away {
+            from_ms: from * M,
+            to_ms: to * M,
+        }
     }
 
     #[test]
-    fn pause_since_never_reaches_before_the_stretch_or_past_now() {
+    fn pausing_without_an_absence_gives_its_time_back() {
         let mut t = Timer::default();
         t.start(0, &cfg());
         t.pause(2 * M);
-        t.resume(10 * M);
-        // Input stopped before this stretch began: nothing of it counts.
-        assert!(spans(&t.pause_since(5 * M, 20 * M)).is_empty());
+        t.resume(3 * M);
+        let ev = t.pause_without(&[away(8, 18)], 20 * M);
+        assert_eq!(spans(&ev), [(3 * M, 20 * M)]);
+        let s = t.state();
+        assert_eq!(s.status, Status::Paused);
+        assert_eq!(s.elapsed_ms, 9 * M);
+        assert_eq!(s.remaining_ms, Some(16 * M));
+    }
 
+    #[test]
+    fn only_absence_within_the_stretch_is_given_back() {
+        let mut t = Timer::default();
+        t.start(10 * M, &cfg());
+        t.pause_without(&[away(0, 12), away(15, 16), away(18, 30)], 20 * M);
+        assert_eq!(t.state().elapsed_ms, 5 * M);
+        assert_eq!(t.state().remaining_ms, Some(20 * M));
+
+        // The countdown ran out during the absence, and nothing has ticked since.
         let mut t = Timer::default();
         t.start(0, &cfg());
-        assert_eq!(spans(&t.pause_since(30 * M, 3 * M)), vec![(0, 3 * M)]);
+        t.pause_without(&[away(8, 40)], 41 * M);
+        assert_eq!(t.state().elapsed_ms, 8 * M);
+        assert_eq!(t.state().remaining_ms, Some(17 * M));
+    }
+
+    #[test]
+    fn a_flow_break_is_not_earned_by_being_away() {
+        let c = flow_cfg();
+        let mut t = Timer::default();
+        t.start(0, &c);
+        t.pause_without(&[away(50, 170)], 170 * M);
+        assert_eq!(t.state().remaining_ms, None);
+        t.skip(171 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(181 * M));
+    }
+
+    #[test]
+    fn an_absence_does_not_stop_a_running_break() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c);
+        t.skip(20 * M, &c);
+        let before = t.state().clone();
+        assert!(t.pause_without(&[away(5, 21)], 21 * M).is_empty());
+        assert_eq!(t.state(), &before);
     }
 
     #[test]

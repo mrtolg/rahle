@@ -70,15 +70,7 @@ pub fn timer_reset(app: AppHandle) {
 
 #[tauri::command]
 pub fn idle_answer(app: AppHandle, still_working: bool) {
-    if still_working {
-        let shared = app.state::<Arc<Shared>>();
-        shared.core.lock().unwrap().keep_idle_time();
-        return;
-    }
-    mutate(&app, |core, now| {
-        let events = core.pause_at_idle_start(now);
-        core.apply(&app, events);
-    });
+    mutate(&app, |core, now| core.answer_idle(&app, still_working, now));
 }
 
 #[tauri::command]
