@@ -2,7 +2,7 @@
 //! name or an enum spelling drifts. `contract/` is read by this file and by
 //! `ui/js/contract.test.js`; both sides have to agree with it.
 
-use rahle_core::model::{Remark, Settings};
+use rahle_core::model::{Away, Remark, Settings};
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> Value {
@@ -57,4 +57,14 @@ fn remarks_match_the_shared_examples() {
         });
     }
     assert_eq!(kinds.len(), 9, "every kind needs an example");
+}
+
+#[test]
+fn absences_are_spelled_the_way_the_ui_reads_them() {
+    let away = Away {
+        from_ms: 1,
+        to_ms: 2,
+    };
+    let json = json!({ "from_ms": 1, "to_ms": 2 });
+    assert_eq!(serde_json::to_value(away).unwrap(), json);
 }
