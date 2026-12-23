@@ -235,8 +235,10 @@ async function boot() {
   initSound();
   initHistory();
   initTips();
-  $('#idle-yes').addEventListener('click', () => api.idleAnswer(true));
-  $('#idle-no').addEventListener('click', () => api.idleAnswer(false));
+  for (const [id, stillWorking] of [['#idle-yes', true], ['#idle-no', false]]) {
+    // The next question can follow at once; the second half of a double click must not answer it unread.
+    $(id).addEventListener('click', (e) => e.detail < 2 && api.idleAnswer(stillWorking));
+  }
   // A click on an answer leaves the focus in a note or task that is being typed, or the rest would run as shortcuts.
   idlePrompt.addEventListener('mousedown', (e) => e.preventDefault());
   $('#btn-week').addEventListener('click', openHistory);

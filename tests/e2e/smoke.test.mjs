@@ -2,7 +2,7 @@
 // the timer, quiet focus, sounds, the study log, and data surviving a restart.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exePath, launch, launchAgain, removeDir, scratchDir } from './app.mjs';
 
@@ -84,8 +84,29 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
       await window.__TAURI__.event.emit('snapshot', { ...snap, away: [{ from_ms: at(10, 18), to_ms: at(10, 31) }] });`);
     await app.until(asked, 'the question');
     assert.match(await app.page(`return document.querySelector('#idle-text').textContent;`), /10:18 ile 10:31 arasında/);
+    await app.page(`
+      document.querySelector('#idle-no').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      await new Promise((r) => setTimeout(r, 300));`);
+    assert.equal(await app.page(asked), true, 'a double click answers once');
     await app.click('#idle-yes');
     await app.until(`return document.querySelector('#idle-prompt').hidden;`, 'the question to close');
+  });
+
+  await t.test('an open hour menu keeps the arrow keys and Space', async () => {
+    const hour = () => app.page(`return document.querySelector('.cal-time select').value;`);
+    const before = await app.snapshot();
+    await app.click('#btn-dl-add');
+    await app.click('#dl-at');
+    assert.equal(await hour(), '9');
+    await app.click('.cal-time select');
+    await app.until(`return document.querySelector('.cal-time select').matches(':open');`, 'the hour menu');
+    await app.press('ArrowDown', 40);
+    await app.press(' ', 32, ' ', 'Space');
+    await app.until(`return document.querySelector('.cal-time select').value === '10';`, 'the next hour to be picked');
+    const after = await app.snapshot();
+    assert.deepEqual([after.timer.status, after.settings.volume], ['idle', before.settings.volume]);
+    for (let i = 0; i < 3; i++) await app.press('Escape', 27);
+    await app.until(`return document.querySelector('#dl-form').hidden;`, 'the form to close');
   });
 
   await t.test('a sound is picked from the panel, decodes, and the arrow keys change its level', async () => {
@@ -175,5 +196,39 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     assert.deepEqual(logged, ['Türev alıştırmaları'], 'a finished task leaves the list but stays in the log');
     assert.equal(after.settings.setup_done, true);
     assert.equal(await app.page(`return document.querySelector('#setup').hidden;`), true);
+  });
+
+  await t.test('a question left open is asked again after a restart, and "no" takes the time out', async () => {
+    const asked = `return !document.querySelector('#idle-prompt').hidden;`;
+    const minutesAgo = (n) => Date.now() - n * 60_000;
+    const [from, to] = [minutesAgo(50), minutesAgo(30)];
+    const minutesInLog = () => app.page(`
+      const invoke = window.__TAURI__.core.invoke;
+      const weeks = await Promise.all([0, 1].map((weeksBack) => invoke('get_history', { weeksBack })));
+      const entries = weeks.flatMap((w) => w.week.days).flatMap((d) => d.entries);
+      const inside = entries.map((e) => Math.min(e.end_ms, ${to}) - Math.max(e.start_ms, ${from}));
+      return Math.round(inside.filter((ms) => ms > 0).reduce((a, b) => a + b, 0) / 60000);`);
+
+    await app.close();
+    const file = join(options.dataDir, 'state.json');
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    state.settings.idle_check = true;
+    state.idle = { since: null, pending: [{ from_ms: from, to_ms: to }] };
+    writeFileSync(file, JSON.stringify(state));
+    const session = { start_ms: minutesAgo(60), end_ms: minutesAgo(20), task_id: null, task: null, subject: null };
+    appendFileSync(join(options.dataDir, 'sessions.jsonl'), `${JSON.stringify(session)}\n`);
+
+    app = await launch(options);
+    await app.until(asked, 'the question');
+    assert.equal(await app.quit(), 0);
+    app = await launch(options);
+    await app.until(asked, 'the question after closing the window');
+    assert.equal(await minutesInLog(), 20);
+    await app.click('#idle-no');
+    await app.until(`return document.querySelector('#idle-prompt').hidden;`, 'the question to close');
+    assert.equal(await minutesInLog(), 0);
+    await app.close();
+    app = await launch(options);
+    assert.equal(await minutesInLog(), 0, 'the answer is on disk');
   });
 });

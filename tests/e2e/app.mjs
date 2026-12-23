@@ -136,9 +136,9 @@ export async function launch({ exe, dataDir, profileDir }) {
   }
 
   const type = (text) => send('Input.insertText', { text });
-  const press = async (key, windowsVirtualKeyCode, text) => {
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode, text });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
+  const press = async (key, windowsVirtualKeyCode, text, code = key) => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, text });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
   };
   const pressEnter = () => press('Enter', 13, '\r');
   const snapshot = () => page(`return window.__TAURI__.core.invoke('get_snapshot');`);
