@@ -113,10 +113,10 @@
       <input id="note-input" type="text" autocomplete="off" maxlength="140" placeholder="Aklına gelen şeyi yaz, Enter ile kaydet">
     </form>
 
-    <div id="idle-prompt" class="prompt" role="alertdialog" aria-labelledby="idle-q" hidden>
-      <p id="idle-q">Hâlâ çalışıyor musun?</p>
+    <div id="idle-prompt" class="prompt" role="alertdialog" aria-labelledby="idle-text" tabindex="-1" hidden>
+      <p id="idle-text"></p>
       <div>
-        <button id="idle-yes" class="key" type="button">Evet, çalışıyorum</button>
+        <button id="idle-yes" class="key" type="button">Evet, süreyi say</button>
         <button id="idle-no" class="text" type="button">Hayır, ara verdim</button>
       </div>
     </div>

@@ -384,8 +384,10 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 .quick { left: 50%; top: 18%; transform: translateX(-50%); width: min(38rem, 92vw); padding: 0.5rem 0.75rem; }
 .quick input { width: 100%; background: none; font-size: 1.25rem; }
 .quick input:focus-visible { outline: 0; }
-.prompt { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 1rem; padding: 1.5rem 2rem; text-align: center; }
-.prompt p { font-size: 1.4rem; }
+.prompt { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 1rem; width: max-content; max-width: 92vw; padding: 1.5rem 2rem; text-align: center; }
+.prompt:focus { outline: 0; }
+/* Narrow enough for the question to break after its first sentence. */
+.prompt p { max-width: 18em; font-size: 1.4rem; text-wrap: pretty; }
 .prompt div { display: flex; justify-content: center; gap: 0.5rem; }
 
 .toast { left: 50%; top: clamp(0.75rem, 1.8vw, 1.9rem); transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem 0.35rem 1.1rem; border-radius: 99px; }
