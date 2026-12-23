@@ -19,9 +19,9 @@ impl IdleWatch {
         let seen = self.seen.take();
         self.seen = focusing.then_some((now, last_input));
         if let Some((at, input)) = seen {
-            // No check for this long means the computer slept, and the key that woke
-            // it has reset the idle time.
-            if now - at >= threshold_ms {
+            // No check for over a minute means the computer slept, and the key that
+            // woke it has reset the idle time.
+            if now - at > 60_000 && last_input - input >= threshold_ms {
                 self.since.get_or_insert(input);
             }
         }
@@ -174,6 +174,23 @@ mod tests {
         assert!(!check(&mut w, 540, 485, true));
         assert!(check(&mut w, 545, 0, true));
         assert_eq!(w.settle(545 * M), [away(55, 545)]);
+    }
+
+    #[test]
+    fn sleep_adds_to_the_time_away_before_it() {
+        // Last input at 5; asleep from `sleep` until the key press at `wake`.
+        for (limit, sleep, wake) in [(10, 10, 19), (10, 14, 23), (60, 35, 90)] {
+            let mut w = IdleWatch::default();
+            assert!(!w.check((sleep - 5) * M, limit * M, sleep * M, true));
+            assert!(w.check(0, limit * M, wake * M, true));
+            assert_eq!(w.pending(), [away(5, wake)]);
+        }
+
+        // Not enough together.
+        let mut w = IdleWatch::default();
+        check(&mut w, 10, 5, true);
+        assert!(!check(&mut w, 14, 0, true));
+        assert!(w.pending().is_empty());
     }
 
     #[test]
