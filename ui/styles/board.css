@@ -150,7 +150,7 @@ input[type="range"] { accent-color: var(--fg); }
 #top-time { color: var(--fg); font-weight: 500; }
 .tools { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
 /* When a long date leaves too little room, only the name of the sound is cut short. */
-.tools > .icon, #btn-week { flex: none; }
+.tools > .icon, #btn-week, #snd-nudged { flex: none; }
 #btn-week { white-space: nowrap; }
 #snd-name { overflow: hidden; text-overflow: ellipsis; }
 

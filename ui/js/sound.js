@@ -27,6 +27,7 @@ const PICTURES = {
 
 const button = $('#btn-sound');
 const label = $('#snd-name');
+const nudgedLabel = $('#snd-nudged');
 const panel = $('#snd-panel');
 const tiles = $('#snd-tiles');
 const volume = $('#snd-vol');
@@ -59,8 +60,9 @@ const level = () => pending ?? state.snap.settings.volume;
 
 function renderLabel(withLevel = false) {
   const { sound } = state.snap.settings;
-  const name = SOUNDS.find(([value]) => value === sound)[1];
-  setText(label, sound === 'off' ? 'Ortam sesi kapalı' : withLevel ? `${name} ${levelText(level())}` : name);
+  setText(label, sound === 'off' ? 'Ortam sesi kapalı' : SOUNDS.find(([value]) => value === sound)[1]);
+  setText(nudgedLabel, levelText(level()));
+  nudgedLabel.hidden = !withLevel;
   button.classList.toggle('muted', sound === 'off');
 }
 
