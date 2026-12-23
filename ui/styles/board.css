@@ -157,7 +157,7 @@ input[type="range"] { accent-color: var(--fg); }
 /* Ambient sound */
 
 .snd-button { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; anchor-name: --sound-button; }
-.snd-button svg { width: 18px; height: 18px; }
+.snd-button svg { flex: none; width: 18px; height: 18px; }
 .snd-button.muted .waves { display: none; }
 .snd-panel { position-anchor: --sound-button; position-area: bottom span-left; position-try-fallbacks: flip-inline; width: min(25rem, 94vw); }
 .snd-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem; }
@@ -225,7 +225,8 @@ input[type="range"] { accent-color: var(--fg); }
   text-align: center;
   transform: translate(var(--sx, 0), var(--sy, 0));
 }
-.readout { display: flex; align-items: baseline; justify-content: center; }
+/* The digits' own boxes reach past the line, over the header; clicks go through them. */
+.readout { display: flex; align-items: baseline; justify-content: center; pointer-events: none; }
 .suffix { margin-left: 0.6em; color: var(--muted); font-size: 1.5rem; }
 .suffix:empty { display: none; }
 

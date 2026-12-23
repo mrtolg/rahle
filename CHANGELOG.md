@@ -20,6 +20,7 @@
 - İngilizce and ingilizce are one subject
 - Exam remarks compare whole days only, and stay quiet when they have nothing to go on
 - Space no longer presses the button clicked last, and holding it no longer starts and stops the timer
+- The large digits no longer cover part of the sound button in a smaller window
 - Windows contrast themes show every switch, slider, bar and button
 - Lists hidden by hand stay hidden until they are shown again
 - No browser menu on right click

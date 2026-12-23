@@ -142,6 +142,10 @@ export async function launch({ exe, dataDir, profileDir }) {
   };
   const pressEnter = () => press('Enter', 13, '\r');
   const snapshot = () => page(`return window.__TAURI__.core.invoke('get_snapshot');`);
+  /** Lays the page out as in a window of this size; without one it follows the real window again. */
+  const resize = (width, height) => (width
+    ? send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    : send('Emulation.clearDeviceMetricsOverride'));
   const screenshot = async (file) => {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
@@ -155,7 +159,7 @@ export async function launch({ exe, dataDir, profileDir }) {
   const gone = new Promise((resolve) => child.once('exit', resolve));
 
   return {
-    page, until, move, click, type, press, pressEnter, snapshot, screenshot,
+    page, until, move, click, type, press, pressEnter, snapshot, resize, screenshot,
     /** Ends the process on the spot, as a crash would. */
     async close() {
       socket.close();

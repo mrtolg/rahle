@@ -61,7 +61,7 @@ html { transition: --phase 400ms ease; }
    nothing else, so they paint themselves in the theme's own colours. */
 @media (forced-colors: active) {
   .field input[type="checkbox"], .snd-level input, .segmented, .swatches, .choice::before, .cal-grid,
-  .cycle, #dayline, .week-chart, .subject-bars, .pace, .mini-bar {
+  .cycle, #dayline, .week-chart, .subject-bars, .pace, .mini-bar, .readout {
     forced-color-adjust: none;
     color: CanvasText;
     --bg: Canvas;

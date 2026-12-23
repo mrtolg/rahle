@@ -61,6 +61,41 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     assert.equal(await status(), 'idle');
   });
 
+  await t.test('nothing lies over a button, whatever the clock face, the list and the window size', async () => {
+    const { settings } = await app.snapshot();
+    const save = (over) => app.page(`await window.__TAURI__.core.invoke('settings_update', { settings: ${JSON.stringify({ ...settings, ...over })} });`);
+    const coveredButtons = `
+      await new Promise((r) => setTimeout(r, 250));
+      const at = (b, share) => { const r = b.getBoundingClientRect(); return [r.x + r.width * share, r.y + r.height / 2]; };
+      return [...document.querySelectorAll('#board button')]
+        .filter((b) => b.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && at(b, 0.5)[1] < innerHeight)
+        .filter((b) => [0.1, 0.5, 0.9].some((share) => document.elementFromPoint(...at(b, share))?.closest('button') !== b))
+        .map((b) => b.id || b.className);`;
+    const covered = [];
+    const added = [];
+    // The size of the clock follows the room that the list leaves.
+    for (const more of [0, 2, 4]) {
+      added.push(...await app.page(`
+        const invoke = window.__TAURI__.core.invoke;
+        const ids = async () => (await invoke('get_snapshot')).tasks.map((t) => t.id);
+        const before = await ids();
+        for (let i = 0; i < ${more}; i++) await invoke('task_add', { title: 'Tekrar', subject: null });
+        return (await ids()).filter((id) => !before.includes(id));`));
+      for (const clock_face of ['plain', 'flip', 'roll', 'words']) {
+        await save({ clock_face, sound: 'brown', volume: 0 });
+        for (const [width, height] of [[1100, 720], [1600, 620], [640, 900]]) {
+          await app.resize(width, height);
+          const names = await app.page(coveredButtons);
+          if (names.length) covered.push(`${clock_face}, ${width}x${height}, ${added.length + 1} tasks: ${names}`);
+        }
+      }
+    }
+    await app.resize();
+    await save({});
+    await app.page(`for (const id of ${JSON.stringify(added)}) await window.__TAURI__.core.invoke('task_remove', { id });`);
+    assert.deepEqual(covered, []);
+  });
+
   await t.test('quiet focus leaves only the clock, and the pointer brings the rest back', async () => {
     const shown = `[...document.querySelectorAll('#board > *, .hero > *')].filter((e) => !e.classList.contains('sr') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().height > 0).map((e) => e.id || e.className)`;
     await app.click('#btn-main');
