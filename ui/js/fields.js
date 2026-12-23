@@ -54,9 +54,10 @@ function control(field, id, resync) {
   }
   const el = h('input', { ...common, type: 'number', min: field.min, max: field.max, step: 1 });
   el.addEventListener('change', () => {
-    const value = Math.round(Number(el.value));
-    const ok = Number.isFinite(value) && value >= field.min && value <= field.max && commit(field, value);
-    if (!ok) resync();
+    // Out of range goes to the nearest limit; an empty field and an end hour before the start go back.
+    const value = Math.min(field.max, Math.max(field.min, Math.round(Number(el.value))));
+    if (el.value && commit(field, value)) el.value = value;
+    else resync();
   });
   return el;
 }
