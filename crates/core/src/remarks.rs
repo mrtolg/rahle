@@ -11,14 +11,19 @@ const HOUR_MS: Ms = 60 * MIN_MS;
 const DAY_MS: Ms = 24 * HOUR_MS;
 
 const MAX_REMARKS: usize = 3;
-/// Study days needed before one day is compared with the others.
+/// Earlier study days needed before today is compared with them.
 const ENOUGH_DAYS: usize = 4;
 /// A pause shorter than this doesn't count as a break.
 const PAUSE_MS: Ms = 2 * MIN_MS;
 const LONG_STRETCH_MS: Ms = 100 * MIN_MS;
+/// Focus phase of the shortest ready-made plan. The plan may have changed since
+/// the work was done, so sittings this long never count as cut short.
+const SHORTEST_PHASE_MS: Ms = 15 * MIN_MS;
 /// An exam has to be on the board this long before its pace says anything.
 const EXAM_SETTLED_DAYS: i64 = 3;
 const EXAM_NEAR_DAYS: i64 = 21;
+/// Asking for more study than this in a day helps nobody.
+const MOST_PER_DAY_MS: Ms = 12 * HOUR_MS;
 
 pub struct Facts<'a> {
     /// Finished sessions, plus the running one cut off at `now`.
@@ -32,10 +37,12 @@ pub struct Facts<'a> {
 
 /// What is worth saying right now, most pressing first.
 pub fn remarks(f: &Facts) -> Vec<Remark> {
+    let behind = f.exam_behind();
+    let neglected = f.exam_neglected(behind.as_ref());
     let mut found: Vec<Remark> = [
         f.long_stretch(),
-        f.exam_behind(),
-        f.exam_neglected(),
+        behind,
+        neglected,
         f.versus_usual(),
         f.chopped_up(),
         f.week_change(),
@@ -61,6 +68,14 @@ impl Facts<'_> {
         day_start_ms(day, self.offset_min)
     }
 
+    fn days_until(&self, exam: &Deadline) -> i64 {
+        local_day(exam.at_ms, self.offset_min) - self.today()
+    }
+
+    fn days_since_added(&self, exam: &Deadline) -> i64 {
+        self.today() - local_day(exam.created_at_ms, self.offset_min)
+    }
+
     fn focus_between(&self, from: Ms, to: Ms) -> Ms {
         self.sessions
             .iter()
@@ -78,12 +93,21 @@ impl Facts<'_> {
         })
     }
 
-    /// Today's work as (end, focus), one item for each sitting.
-    fn sittings_today(&self) -> Vec<(Ms, Ms)> {
+    /// Whether anything in the last two weeks was logged under a subject. Someone who
+    /// doesn't tag tasks may well have studied for an exam all the same.
+    fn uses_subjects(&self) -> bool {
+        let fortnight = self.day_start(self.today() - 13);
+        self.sessions
+            .iter()
+            .any(|s| s.subject.is_some() && s.end_ms > fortnight)
+    }
+
+    /// The work since `from` as (end, focus), one item for each sitting.
+    fn sittings(&self, from: Ms) -> Vec<(Ms, Ms)> {
         let mut spans: Vec<_> = self
             .sessions
             .iter()
-            .filter_map(|s| clip(s, self.day_start(self.today()), self.now))
+            .filter_map(|s| clip(s, from, self.now))
             .collect();
         spans.sort_by_key(|sp| sp.start_ms);
         let mut sittings: Vec<(Ms, Ms)> = Vec::new();
@@ -101,30 +125,39 @@ impl Facts<'_> {
     }
 
     fn long_stretch(&self) -> Option<Remark> {
-        let (end, focus_ms) = self.sittings_today().pop()?;
+        let (end, focus_ms) = self.sittings(self.now - DAY_MS).pop()?;
         (focus_ms >= LONG_STRETCH_MS && self.now - end < 10 * MIN_MS)
             .then_some(Remark::LongStretch { focus_ms })
     }
 
     fn exam_behind(&self) -> Option<Remark> {
+        if !self.uses_subjects() {
+            return None;
+        }
         let today = self.today();
         pace(self.deadlines, self.sessions, self.now, self.offset_min)
             .into_iter()
             .find_map(|p| {
                 let exam = self.deadlines.iter().find(|d| d.id == p.deadline_id)?;
-                let age = today - local_day(exam.created_at_ms, self.offset_min);
-                if age < EXAM_SETTLED_DAYS || p.done_today_ms >= p.needed_today_ms {
+                let age = self.days_since_added(exam);
+                let needed_ms = p.needed_today_ms;
+                if age < EXAM_SETTLED_DAYS
+                    || self.days_until(exam) == 0
+                    || p.done_today_ms >= needed_ms
+                    || needed_ms > MOST_PER_DAY_MS.min(exam.at_ms - self.now)
+                {
                     return None;
                 }
-                let days = (age + 1).min(7);
-                let from = self.day_start(today - days + 1);
+                // Whole days since the exam was added, a week at most.
+                let days = (age - 1).min(7);
+                let from = self.day_start(today - days);
                 let recent: Ms = self
                     .on(&exam.title)
-                    .filter_map(|s| clip(s, from, self.now))
+                    .filter_map(|s| clip(s, from, self.day_start(today)))
                     .map(|sp| sp.end_ms - sp.start_ms)
                     .sum();
-                let average_ms = recent / days;
-                let needed_ms = p.needed_today_ms;
+                // Today isn't over, so it may raise the average but not lower it.
+                let average_ms = (recent / days).max((recent + p.done_today_ms) / (days + 1));
                 (needed_ms * 4 > average_ms * 5 && needed_ms - average_ms >= 10 * MIN_MS).then(
                     || Remark::ExamBehind {
                         title: exam.title.clone(),
@@ -135,33 +168,31 @@ impl Facts<'_> {
             })
     }
 
-    fn exam_neglected(&self) -> Option<Remark> {
-        let today = self.today();
-        let fortnight = self.day_start(today - 13);
-        // Someone who doesn't tag tasks with a subject may well have studied for it.
-        let tags = self
-            .sessions
-            .iter()
-            .any(|s| s.subject.is_some() && s.end_ms > fortnight);
-        if !tags {
+    /// Passes over the exam that `behind` already names.
+    fn exam_neglected(&self, behind: Option<&Remark>) -> Option<Remark> {
+        if !self.uses_subjects() {
             return None;
         }
+        let named = match behind {
+            Some(Remark::ExamBehind { title, .. }) => Some(title),
+            _ => None,
+        };
         let mut near: Vec<&Deadline> = self
             .deadlines
             .iter()
-            .filter(|d| d.at_ms > self.now)
-            .filter(|d| local_day(d.at_ms, self.offset_min) - today <= EXAM_NEAR_DAYS)
-            .filter(|d| today - local_day(d.created_at_ms, self.offset_min) >= EXAM_SETTLED_DAYS)
+            .filter(|d| (1..=EXAM_NEAR_DAYS).contains(&self.days_until(d)))
+            .filter(|d| self.days_since_added(d) >= EXAM_SETTLED_DAYS)
+            .filter(|d| !named.is_some_and(|title| same_subject(title, &d.title)))
             .collect();
         near.sort_by_key(|d| d.at_ms);
         near.into_iter().find_map(|d| {
             let last = self.on(&d.title).map(|s| s.end_ms).max();
-            let days_since = last.map(|end| today - local_day(end - 1, self.offset_min));
+            let days_since = last.map(|end| self.today() - local_day(end - 1, self.offset_min));
             days_since
                 .is_none_or(|days| days >= 3)
                 .then(|| Remark::ExamNeglected {
                     title: d.title.clone(),
-                    days_left: local_day(d.at_ms, self.offset_min) - today,
+                    days_left: self.days_until(d),
                     days_since,
                 })
         })
@@ -187,16 +218,18 @@ impl Facts<'_> {
     }
 
     fn chopped_up(&self) -> Option<Remark> {
-        let sittings = self.sittings_today();
+        let sittings = self.sittings(self.day_start(self.today()));
         let count = sittings.len();
         if count < 5 {
             return None;
         }
         let average_ms = sittings.iter().map(|(_, focus)| focus).sum::<Ms>() / count as Ms;
-        (average_ms * 2 < self.planned_ms).then_some(Remark::ChoppedUp {
-            count: count as u32,
-            average_ms,
-        })
+        (average_ms < SHORTEST_PHASE_MS && average_ms * 2 < self.planned_ms).then_some(
+            Remark::ChoppedUp {
+                count: count as u32,
+                average_ms,
+            },
+        )
     }
 
     fn week_change(&self) -> Option<Remark> {
@@ -213,16 +246,18 @@ impl Facts<'_> {
 
     fn top_subject(&self) -> Option<Remark> {
         let monday = monday_of(self.today());
+        let mut whole = 0;
         let mut totals: Vec<(String, Ms)> = Vec::new();
         for day in monday..=self.today() {
-            for s in day_stats(self.sessions, day, self.offset_min).by_subject {
+            let stats = day_stats(self.sessions, day, self.offset_min);
+            whole += stats.focus_ms;
+            for s in stats.by_subject {
                 match totals.iter_mut().find(|(n, _)| same_subject(n, &s.subject)) {
                     Some((_, total)) => *total += s.focus_ms,
                     None => totals.push((s.subject, s.focus_ms)),
                 }
             }
         }
-        let whole: Ms = totals.iter().map(|(_, ms)| ms).sum();
         if totals.len() < 2 || whole < 3 * HOUR_MS {
             return None;
         }
@@ -242,14 +277,13 @@ impl Facts<'_> {
             .sessions
             .iter()
             .map(|s| local_day(s.start_ms, self.offset_min))
+            .filter(|day| *day < self.today())
             .collect();
         days.sort_unstable();
         days.dedup();
-        (1..ENOUGH_DAYS)
-            .contains(&days.len())
-            .then(|| Remark::Learning {
-                days_left: (ENOUGH_DAYS - days.len()) as u32,
-            })
+        (!self.sessions.is_empty() && days.len() < ENOUGH_DAYS).then(|| Remark::Learning {
+            days_left: (ENOUGH_DAYS - days.len()) as u32,
+        })
     }
 }
 
@@ -331,6 +365,12 @@ mod tests {
         at(NOW, sessions, deadlines)
     }
 
+    fn says(found: &[Remark], kind: &str) -> bool {
+        found
+            .iter()
+            .any(|r| serde_json::to_value(r).unwrap()["kind"] == kind)
+    }
+
     /// The same hour of study at 09:00 on each of the last `days` days, today left out.
     fn habit(days: i64, minutes: Ms) -> Vec<Session> {
         (1..=days).map(|d| study(d, 9, minutes, None)).collect()
@@ -342,9 +382,17 @@ mod tests {
     }
 
     #[test]
-    fn a_young_log_says_how_many_more_days_it_needs() {
-        assert_eq!(say(&habit(1, 60), &[]), [Remark::Learning { days_left: 3 }]);
+    fn a_young_log_counts_down_to_the_first_comparison() {
         assert_eq!(say(&habit(3, 60), &[]), [Remark::Learning { days_left: 1 }]);
+        // Today is no day to compare with yet, so it doesn't count.
+        for (before, days_left) in [(0, 4), (1, 3), (2, 2), (3, 1)] {
+            let mut sessions = habit(before, 60);
+            sessions.push(study(0, 9, 150, None));
+            assert_eq!(say(&sessions, &[]), [Remark::Learning { days_left }]);
+        }
+        let mut sessions = habit(4, 60);
+        sessions.push(study(0, 9, 150, None));
+        assert!(matches!(say(&sessions, &[])[0], Remark::VersusUsual { .. }));
     }
 
     #[test]
@@ -359,6 +407,17 @@ mod tests {
             say(&sessions, &[])[0],
             Remark::LongStretch {
                 focus_ms: 118 * MIN
+            }
+        );
+    }
+
+    #[test]
+    fn a_long_stretch_carries_on_over_midnight() {
+        let night = [study(1, 22, 180, None)];
+        assert_eq!(
+            at(TODAY * D + H, &night, &[])[0],
+            Remark::LongStretch {
+                focus_ms: 180 * MIN
             }
         );
     }
@@ -396,13 +455,67 @@ mod tests {
             &steady,
             &[exam("Fizik II", 4, Some(20.0), 10)]
         )));
-        assert!(!behind(say(&[], &[exam("Fizik II", 4, Some(20.0), 1)])));
+        let other = [study(1, 9, 60, Some("Olasılık"))];
+        assert!(!behind(say(&other, &[exam("Fizik II", 4, Some(20.0), 1)])));
         let caught_up = [study(0, 9, 300, Some("fizik ii"))];
         assert!(!behind(say(
             &caught_up,
             &[exam("Fizik II", 4, Some(20.0), 10)]
         )));
-        assert!(!behind(say(&[], &[exam("Fizik II", 4, None, 10)])));
+        assert!(!behind(say(&other, &[exam("Fizik II", 4, None, 10)])));
+    }
+
+    #[test]
+    fn keeping_exactly_to_the_pace_is_never_behind() {
+        // Twenty hours over ten days, added in the evening, then two hours each evening.
+        for age in 3..=8 {
+            let exam = Deadline {
+                created_at_ms: (TODAY - age) * D + 20 * H,
+                ..exam("Fizik II", 10 - age, Some(20.0), age)
+            };
+            let evenings: Vec<_> = (1..age)
+                .map(|d| study(d, 19, 120, Some("Fizik II")))
+                .collect();
+            let morning = at(TODAY * D + 9 * H, &evenings, &[exam]);
+            assert!(!says(&morning, "exam_behind"), "day {age}: {morning:?}");
+        }
+    }
+
+    #[test]
+    fn work_done_today_shows_in_the_average() {
+        // Seven days without any, then a first hour today.
+        let first = [study(0, 9, 60, Some("Fizik II"))];
+        assert_eq!(
+            say(&first, &[exam("Fizik II", 4, Some(11.0), 10)])[0],
+            Remark::ExamBehind {
+                title: "Fizik II".into(),
+                needed_ms: 132 * MIN,
+                average_ms: H / 8,
+            }
+        );
+    }
+
+    #[test]
+    fn a_daily_amount_that_cannot_be_done_is_not_asked_for() {
+        let sessions = [study(1, 9, 60, Some("Fizik II"))];
+        let behind =
+            |hour, exam| says(&at(TODAY * D + hour * H, &sessions, &[exam]), "exam_behind");
+        // The day of the exam.
+        assert!(!behind(8, exam("Fizik II", 0, Some(2.0), 10)));
+        // Eleven hours before an exam tomorrow, then half a day at the most.
+        assert!(behind(23, exam("Fizik II", 1, Some(1.0 + 22.0), 10)));
+        assert!(!behind(23, exam("Fizik II", 1, Some(1.0 + 22.1), 10)));
+        assert!(behind(9, exam("Fizik II", 4, Some(1.0 + 60.0), 10)));
+        assert!(!behind(9, exam("Fizik II", 4, Some(1.0 + 60.1), 10)));
+    }
+
+    #[test]
+    fn an_exam_pace_needs_subjects_in_the_log() {
+        let exams = [exam("Fizik II", 4, Some(20.0), 10)];
+        assert!(!says(&say(&habit(9, 240), &exams), "exam_behind"));
+        let mut tagged = habit(9, 240);
+        tagged.push(study(3, 14, 60, Some("Olasılık")));
+        assert!(says(&say(&tagged, &exams), "exam_behind"));
     }
 
     #[test]
@@ -427,6 +540,27 @@ mod tests {
                 days_since: None,
             }
         );
+    }
+
+    #[test]
+    fn one_exam_is_named_once() {
+        let sessions = [study(1, 9, 60, Some("Fizik II"))];
+        let kimya = exam("Kimya", 4, Some(20.0), 10);
+        let found = say(&sessions, std::slice::from_ref(&kimya));
+        assert!(says(&found, "exam_behind") && !says(&found, "exam_neglected"));
+
+        let found = say(&sessions, &[kimya, exam("Olasılık", 9, None, 10)]);
+        assert!(matches!(&found[1], Remark::ExamNeglected { title, .. } if title == "Olasılık"));
+    }
+
+    #[test]
+    fn neglect_is_not_brought_up_on_the_day_of_the_exam() {
+        let sessions = [study(1, 9, 60, Some("Fizik II"))];
+        let morning = |days| {
+            let exams = [exam("Kimya", days, None, 10)];
+            says(&at(TODAY * D + 8 * H, &sessions, &exams), "exam_neglected")
+        };
+        assert!(morning(1) && !morning(0));
     }
 
     #[test]
@@ -495,6 +629,12 @@ mod tests {
     }
 
     #[test]
+    fn full_sessions_of_a_shorter_plan_are_no_false_starts() {
+        let done: Vec<_> = (9..15).map(|h| study(0, h, 25, None)).collect();
+        assert!(!says(&on_plan(90, NOW, &done, &[]), "chopped_up"));
+    }
+
+    #[test]
     fn the_week_is_compared_with_the_same_point_of_the_last_one() {
         let change = |r: Vec<Remark>| {
             r.into_iter()
@@ -537,6 +677,9 @@ mod tests {
             })
         );
         assert_eq!(top(say(&sessions[..1], &[])), None);
+        // The share is of all the study time, not only of the part with a subject.
+        let untagged = [&sessions[..], &[study(4, 9, 60, None)]].concat();
+        assert_eq!(top(say(&untagged, &[])), None);
     }
 
     #[test]
