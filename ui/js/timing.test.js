@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  awayText, carryOverride, countSittings, createBreakCounter, createTimerReader, heroShowsTimer, isFlow, listsVisible, liveFocusMs, quietNow,
+  awayText, carryOverride, countSittings, createBreakCounter, heroShowsTimer, isFlow, listsVisible, liveFocusMs, quietNow, readTimer,
 } from './timing.js';
 
 const MIN = 60e3;
@@ -13,42 +13,46 @@ const timer = (over = {}) => ({
 const snap = (t = {}, s = {}) => ({ timer: timer(t), settings: { ...settings, ...s } });
 
 test('an idle phase shows its configured length and no progress', () => {
-  const read = createTimerReader();
-  assert.deepEqual(read(snap(), 0), { flow: false, ms: 25 * MIN, text: '25:00', progress: 0 });
-  assert.equal(read(snap({ phase: 'short_break', cycle: 1 }), 0).text, '05:00');
-  assert.equal(read(snap({ phase: 'long_break', cycle: 4 }), 0).text, '15:00');
+  assert.deepEqual(readTimer(snap(), 0), { flow: false, ms: 25 * MIN, text: '25:00', progress: 0 });
+  assert.equal(readTimer(snap({ phase: 'short_break', cycle: 1 }), 0).text, '05:00');
+  assert.equal(readTimer(snap({ phase: 'long_break', cycle: 4 }), 0).text, '15:00');
 });
 
 test('a running phase counts down to its end', () => {
-  const read = createTimerReader();
   const running = snap({ status: 'running', ends_at_ms: 25 * MIN, segment_started_at_ms: 0 });
-  assert.equal(read(running, 0).text, '25:00');
-  const later = read(running, 10 * MIN);
+  assert.equal(readTimer(running, 0).text, '25:00');
+  const later = readTimer(running, 10 * MIN);
   assert.equal(later.text, '15:00');
   assert.equal(later.progress, 0.4);
 });
 
 test('a paused phase holds what was left', () => {
-  const read = createTimerReader();
-  read(snap({ status: 'running', ends_at_ms: 25 * MIN, segment_started_at_ms: 0 }), 0);
-  const paused = read(snap({ status: 'paused', remaining_ms: 5 * MIN }), 99 * MIN);
+  const paused = readTimer(snap({ status: 'paused', remaining_ms: 5 * MIN, elapsed_ms: 20 * MIN }), 99 * MIN);
   assert.equal(paused.text, '05:00');
   assert.equal(paused.progress, 0.8);
 });
 
-test('progress starts from zero when the length was changed before starting', () => {
-  const read = createTimerReader();
-  read(snap(), 0);
-  const longer = { focus_min: 90 };
-  read(snap({}, longer), 0);
-  const started = read(snap({ status: 'running', ends_at_ms: 90 * MIN, segment_started_at_ms: 0 }, longer), 45 * MIN);
-  assert.equal(started.progress, 0.5);
+test('progress goes by the length a phase started with, not by the settings', () => {
+  const longer = snap({ status: 'running', ends_at_ms: 90 * MIN, segment_started_at_ms: 0 });
+  assert.equal(readTimer(longer, 0).progress, 0);
+  assert.equal(readTimer(longer, 45 * MIN).progress, 0.5);
+});
+
+test('progress carries on from where a phase was paused', () => {
+  const resumed = snap({ status: 'running', ends_at_ms: 35 * MIN, segment_started_at_ms: 20 * MIN, elapsed_ms: 10 * MIN });
+  assert.equal(readTimer(resumed, 20 * MIN).progress, 0.4);
+  assert.equal(readTimer(resumed, 30 * MIN).progress, 0.8);
+});
+
+test('a break shorter than the configured one fills its bar from zero, too', () => {
+  const earned = snap({ phase: 'short_break', status: 'running', cycle: 1, ends_at_ms: 2 * MIN, segment_started_at_ms: 0 }, { timer_mode: 'flow' });
+  assert.equal(readTimer(earned, 0).progress, 0);
+  assert.equal(readTimer(earned, MIN).progress, 0.5);
 });
 
 test('flow counts up, including the stretch that is running', () => {
-  const read = createTimerReader();
   const flow = snap({ status: 'running', mode: 'flow', elapsed_ms: 2 * MIN, segment_started_at_ms: 10 * MIN }, { timer_mode: 'flow' });
-  const out = read(flow, 13 * MIN);
+  const out = readTimer(flow, 13 * MIN);
   assert.equal(out.flow, true);
   assert.equal(out.text, '05:00');
 });

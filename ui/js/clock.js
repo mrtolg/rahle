@@ -1,8 +1,7 @@
 import { $, setText } from './dom.js';
 import { createFace } from './faces.js';
 import { clockParts, dateLine } from './format.js';
-import { readTimer } from './timer.js';
-import { heroShowsTimer } from './timing.js';
+import { heroShowsTimer, readTimer } from './timing.js';
 import { elapsedWords, remainingWords, timeWords } from './words.js';
 
 const mount = $('#face');

@@ -3,7 +3,7 @@ import { pickRemark, remarkText } from './coach.js';
 import { $, h, setText } from './dom.js';
 import { clockParts } from './format.js';
 import { state } from './state.js';
-import { createBreakCounter, createTimerReader, heroShowsTimer } from './timing.js';
+import { createBreakCounter, heroShowsTimer, readTimer } from './timing.js';
 
 const WORDS = { focus: 'odak', short_break: 'mola', long_break: 'uzun mola' };
 const STATUS_WORDS = { running: 'başladı', paused: 'duraklatıldı', idle: 'hazır' };
@@ -19,7 +19,6 @@ const root = document.documentElement;
 let announced = '';
 let cycleKey = '';
 
-export const readTimer = createTimerReader();
 const breakTurn = createBreakCounter();
 
 function mainLabel({ phase, status }) {

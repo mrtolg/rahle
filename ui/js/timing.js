@@ -18,29 +18,20 @@ const configuredMs = ({ timer, settings }) =>
   MIN * (timer.phase === 'focus' ? settings.focus_min : timer.phase === 'short_break' ? settings.short_break_min : settings.long_break_min);
 
 /**
- * Returns `read(snap, now)`: the timer as the UI shows it, elapsed time in flow
- * mode and time left otherwise. The snapshot doesn't carry a phase's full
- * length, so the reader remembers it from the first look at each phase.
+ * The timer as the UI shows it: elapsed time in flow mode, time left otherwise.
+ * A phase's full length is not the configured one if flow earned the break or
+ * the settings changed since, so it is what has run plus what was left then.
  */
-export function createTimerReader() {
-  let phaseKey = '';
-  let phaseTotal = 1;
-  return (snap, now) => {
-    const { timer: t } = snap;
-    if (isFlow(snap)) {
-      const ms = t.elapsed_ms + (t.status === 'running' ? now - t.segment_started_at_ms : 0);
-      return { flow: true, ms, text: elapsedText(ms), progress: Math.min(1, ms / configuredMs(snap)) };
-    }
-    const ms = t.status === 'running' ? t.ends_at_ms - now : t.remaining_ms ?? configuredMs(snap);
-    const key = `${t.phase}|${t.cycle}|${t.mode}`;
-    // An idle phase can still have its length changed, so its total is never taken as settled.
-    if (key !== phaseKey || t.status === 'idle') {
-      phaseKey = key;
-      phaseTotal = t.status === 'idle' ? ms : Math.max(configuredMs(snap), ms);
-    }
-    const progress = t.status === 'idle' ? 0 : Math.min(1, Math.max(0, 1 - ms / phaseTotal));
-    return { flow: false, ms, text: remainingText(ms), progress };
-  };
+export function readTimer(snap, now) {
+  const { timer: t } = snap;
+  const running = t.status === 'running';
+  if (isFlow(snap)) {
+    const ms = t.elapsed_ms + (running ? now - t.segment_started_at_ms : 0);
+    return { flow: true, ms, text: elapsedText(ms), progress: Math.min(1, ms / configuredMs(snap)) };
+  }
+  const ms = running ? t.ends_at_ms - now : t.remaining_ms ?? configuredMs(snap);
+  const total = t.elapsed_ms + (running ? t.ends_at_ms - t.segment_started_at_ms : ms);
+  return { flow: false, ms, text: remainingText(ms), progress: Math.min(1, Math.max(0, 1 - ms / total)) };
 }
 
 /**
