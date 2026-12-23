@@ -8,6 +8,9 @@ import { state } from './state.js';
 const MIN = 60e3;
 const HOUR = 60 * MIN;
 const MAX_SUBJECTS = 4;
+// Days start at midnight by today's UTC offset. After a clock change that can be 23:00 the
+// evening before, so dates are read at noon.
+const NOON = 12 * HOUR;
 
 const el = {
   sheet: $('#week-sheet'), prev: $('#wk-prev'), next: $('#wk-next'), name: $('#wk-name'),
@@ -108,7 +111,7 @@ function entryRow({ start_ms, end_ms, task, subject }) {
 }
 
 function renderDay(day) {
-  setText(el.dayName, dateLine(new Date(day.start_ms)));
+  setText(el.dayName, dateLine(new Date(day.start_ms + NOON)));
   setText(el.dayTotal, day.focus_ms > 0 ? durationText(day.focus_ms) : '');
   const count = day.entries.length;
   setText(el.dayFacts, !count ? 'Bu gün için çalışma kaydı yok.'
@@ -124,7 +127,7 @@ function render() {
   const { week, remarks } = log;
   const shown = shownDay(week);
   const streak = state.snap.week.streak_days;
-  setText(el.name, weekLabel(week.days[0].start_ms, weeksBack));
+  setText(el.name, weekLabel(week.days[0].start_ms + NOON, weeksBack));
   el.prev.disabled = !week.has_earlier;
   el.next.disabled = weeksBack === 0;
   setText(el.total, durationText(week.total_ms));
@@ -148,7 +151,7 @@ export async function refreshHistory() {
 }
 
 function turnTo(weeks) {
-  weeksBack = weeks;
+  weeksBack = Math.max(0, weeks);
   picked = null;
   refreshHistory();
 }

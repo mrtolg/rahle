@@ -10,9 +10,12 @@ export function createSheet(el) {
   const sheet = {
     show() {
       if (!el.hidden) return;
+      // An open panel would stay above the sheet, on a board that no longer responds.
+      document.querySelector(':popover-open')?.hidePopover();
       current?.hide();
       opener = document.activeElement;
       el.hidden = false;
+      el.scrollTop = 0;
       scrim.hidden = false;
       board.inert = true;
       current = sheet;
