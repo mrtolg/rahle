@@ -115,7 +115,7 @@ function renderDay(day) {
   setText(el.dayTotal, day.focus_ms > 0 ? durationText(day.focus_ms) : '');
   const count = day.entries.length;
   setText(el.dayFacts, !count ? 'Bu gün için çalışma kaydı yok.'
-    : count === 1 ? 'Tek oturum' : `${count} oturum, en uzunu ${durationText(day.longest_ms)}`);
+    : count === 1 ? 'Tek kayıt' : `${count} kayıt, en uzunu ${durationText(day.longest_ms)}`);
   const subjects = foldSubjects(day.by_subject);
   el.subjects.replaceChildren(...subjects.map((s) => subjectRow(s, subjects[0].focus_ms)));
   el.entries.replaceChildren(...day.entries.map(entryRow));

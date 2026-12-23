@@ -34,10 +34,10 @@ export function layoutTicks({ midnight, start, end }, width, rem = 16) {
   return { ticks, labels };
 }
 
-export function daySummary(focusMs, sessions) {
-  if (!sessions) return 'Bugün henüz odak yok';
+export function daySummary(focusMs, sittings) {
+  if (!sittings) return 'Bugün henüz odak yok';
   const length = focusMs < MIN / 2 ? '1 dk’dan az' : durationText(focusMs);
-  return `Bugün ${length} odak, ${sessions} seans`;
+  return `Bugün ${length} odak, ${sittings} oturum`;
 }
 
 /** The next thing on today's line: the end of the running phase, otherwise the next exam. */

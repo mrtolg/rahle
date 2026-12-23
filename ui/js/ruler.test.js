@@ -43,11 +43,11 @@ test('a larger root font needs more room for the same labels', () => {
   assert.deepEqual(texts(layoutTicks(range(), 2000, 32), 'minor'), ['02', '04', '08', '10', '14', '16', '20', '22']);
 });
 
-test('the summary counts today’s focus and sessions', () => {
+test('the summary counts today’s focus and the sittings it took', () => {
   assert.equal(daySummary(0, 0), 'Bugün henüz odak yok');
-  assert.equal(daySummary(42 * MIN, 3), 'Bugün 42 dk odak, 3 seans');
-  assert.equal(daySummary(95 * MIN, 1), 'Bugün 1 sa 35 dk odak, 1 seans');
-  assert.equal(daySummary(20e3, 1), 'Bugün 1 dk’dan az odak, 1 seans');
+  assert.equal(daySummary(42 * MIN, 3), 'Bugün 42 dk odak, 3 oturum');
+  assert.equal(daySummary(95 * MIN, 1), 'Bugün 1 sa 35 dk odak, 1 oturum');
+  assert.equal(daySummary(20e3, 1), 'Bugün 1 dk’dan az odak, 1 oturum');
 });
 
 test('what comes next is the end of the running phase', () => {
