@@ -7,13 +7,27 @@ mod tray;
 mod window;
 
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use app::{mutate, spawn_scheduler, Core, Shared};
+use app::{mutate, notify, spawn_scheduler, Core, Shared};
 use window::Geometry;
+
+/// Leaves without touching the files: a start with an empty state would overwrite them.
+fn give_up(app: &AppHandle, error: &std::io::Error) -> ! {
+    eprintln!("could not read the saved state: {error}");
+    notify(
+        app,
+        "Rahle açılamadı",
+        "Kayıtlı veriler okunamadı. Başka bir program dosyayı kullanıyor olabilir; biraz sonra yeniden dene.",
+    );
+    // Another thread hands the notification to the system.
+    std::thread::sleep(Duration::from_secs(3));
+    std::process::exit(1);
+}
 
 fn main() {
     let toggle_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyP);
@@ -69,7 +83,8 @@ fn main() {
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&dir)?;
-            let core = Core::load(dir.clone());
+            let core =
+                Core::load(app.handle(), dir.clone()).unwrap_or_else(|e| give_up(app.handle(), &e));
             let mode = core.data.settings.window_mode;
             let mut geometry = Geometry::load(&dir);
             commands::apply_theme(app.handle(), core.data.settings.theme);

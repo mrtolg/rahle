@@ -5,9 +5,8 @@ use rahle_core::model::{
 };
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_notification::NotificationExt;
 
-use crate::app::{mutate, now_ms, Shared};
+use crate::app::{mutate, notify, now_ms, Shared};
 
 const MAX_TEXT: usize = 200;
 const MAX_NOTES: usize = 100;
@@ -172,12 +171,11 @@ pub fn notes_clear(app: AppHandle) {
 /// Shows a sample of the phase-end notification so the user can see that Windows lets it through.
 #[tauri::command]
 pub fn notify_test(app: AppHandle) -> bool {
-    app.notification()
-        .builder()
-        .title("Rahle")
-        .body("Faz bitince bildirim böyle görünecek.")
-        .show()
-        .is_ok()
+    notify(
+        &app,
+        "Rahle",
+        "Odak ya da mola bitince bildirim böyle görünecek.",
+    )
 }
 
 #[tauri::command]

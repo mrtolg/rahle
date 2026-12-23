@@ -13,7 +13,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
             &MenuItem::with_id(app, "toggle", "Başlat / Duraklat", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "show", "Pencereyi Göster", true, None::<&str>)?,
-            &MenuItem::with_id(app, "board", "Pano", true, None::<&str>)?,
+            &MenuItem::with_id(app, "board", "Büyük Pencere", true, None::<&str>)?,
             &MenuItem::with_id(app, "mini", "Mini Pencere", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", "Rahle'den Çık", true, None::<&str>)?,

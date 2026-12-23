@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -9,7 +10,7 @@ use rahle_core::model::{
 };
 use rahle_core::remarks::{remarks, Facts};
 use rahle_core::stats;
-use rahle_core::store::{self, Persisted};
+use rahle_core::store::{self, Loaded, Persisted};
 use rahle_core::timer::{Timer, TimerEvent};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -47,14 +48,35 @@ pub fn utc_offset_min() -> i32 {
     chrono::Local::now().offset().local_minus_utc() / 60
 }
 
+pub fn notify(app: &AppHandle, title: &str, body: &str) -> bool {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .is_ok()
+}
+
+/// A backup or antivirus program can hold the file for a moment, so a failed read is tried again.
+fn load_state_patiently(dir: &Path) -> io::Result<Loaded> {
+    for _ in 0..10 {
+        if let Ok(loaded) = store::load_state(dir) {
+            return Ok(loaded);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    store::load_state(dir)
+}
+
 impl Core {
-    pub fn load(dir: PathBuf) -> Self {
-        let loaded = store::load_state(&dir);
+    pub fn load(app: &AppHandle, dir: PathBuf) -> io::Result<Self> {
+        let loaded = load_state_patiently(&dir)?;
         if let Some(backup) = &loaded.recovered_from {
-            eprintln!(
-                "state.json was unreadable; kept a copy at {}",
+            let body = format!(
+                "Görevler, sınavlar, notlar ve ayarlar sıfırdan başladı. Eski dosya burada duruyor: {}",
                 backup.display()
             );
+            notify(app, "Kayıtlı veriler okunamadı", &body);
         }
         let mut data = loaded.state;
 
@@ -70,7 +92,7 @@ impl Core {
         let sessions = store::load_sessions(&dir);
         let done = store::load_done(&dir);
         let timer = Timer::new(data.timer.clone());
-        Self {
+        Ok(Self {
             dir,
             data,
             timer,
@@ -79,7 +101,7 @@ impl Core {
             last_day: stats::local_day(now_ms(), utc_offset_min()),
             idle: IdleWatch::default(),
             save_failure_reported: false,
-        }
+        })
     }
 
     pub fn snapshot(&mut self, now: Ms) -> Snapshot {
@@ -181,10 +203,12 @@ impl Core {
                     if self.data.settings.notify {
                         let (title, body) = if finished == Phase::Focus {
                             ("Odak bitti", "Mola zamanı.")
+                        } else if self.focus_running() {
+                            ("Mola bitti", "Seans başladı.")
                         } else {
                             ("Mola bitti", "Hazır olduğunda seansı başlat.")
                         };
-                        let _ = app.notification().builder().title(title).body(body).show();
+                        notify(app, title, body);
                     }
                 }
             }
@@ -195,8 +219,9 @@ impl Core {
     pub fn commit(&mut self, app: &AppHandle, now: Ms) {
         self.data.timer = self.timer.state().clone();
         let snapshot = self.snapshot(now);
-        if let Err(e) = store::save_state(&self.dir, &self.data) {
-            self.report_save_failure(app, &e);
+        match store::save_state(&self.dir, &self.data) {
+            Ok(()) => self.save_failure_reported = false,
+            Err(e) => self.report_save_failure(app, &e),
         }
         let _ = app.emit("snapshot", snapshot);
     }
@@ -254,16 +279,15 @@ impl Core {
         Duration::from_millis(until_deadline.min(poll) as u64)
     }
 
-    fn report_save_failure(&mut self, app: &AppHandle, error: &std::io::Error) {
+    fn report_save_failure(&mut self, app: &AppHandle, error: &io::Error) {
         eprintln!("could not write to {}: {error}", self.dir.display());
         if !self.save_failure_reported {
             self.save_failure_reported = true;
-            let _ = app
-                .notification()
-                .builder()
-                .title("Veriler kaydedilemedi")
-                .body("Rahle veri klasörüne yazamıyor; bu oturumdaki değişiklikler kaybolabilir.")
-                .show();
+            notify(
+                app,
+                "Veriler kaydedilemedi",
+                "Rahle veri klasörüne yazamıyor. Diskte yer olduğunu ve klasörün yazmaya açık olduğunu kontrol et. Düzelene kadar yaptığın değişiklikler kaydedilmiyor.",
+            );
         }
     }
 }

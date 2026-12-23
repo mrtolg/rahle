@@ -3,6 +3,7 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use crate::model::{Deadline, Id, Note, Session, Settings, Task, TimerState};
 
@@ -52,39 +53,46 @@ pub struct Loaded {
     pub recovered_from: Option<PathBuf>,
 }
 
-pub fn load_state(dir: &Path) -> Loaded {
+/// Only a missing file counts as a first start. One that is there but can't be
+/// read or set aside is an error, because the next save would overwrite it.
+pub fn load_state(dir: &Path) -> io::Result<Loaded> {
     let path = dir.join(STATE_FILE);
-    let Ok(text) = fs::read_to_string(&path) else {
-        return Loaded {
-            state: Persisted::default(),
-            recovered_from: None,
-        };
-    };
-    match serde_json::from_str::<Persisted>(&text) {
-        Ok(mut state) => {
-            state.version = state.version.max(VERSION);
-            state.settings = state.settings.sanitized();
-            Loaded {
-                state,
-                recovered_from: None,
-            }
-        }
-        Err(_) => {
-            let backup = (1..)
-                .map(|n| dir.join(format!("{STATE_FILE}.corrupt-{n}")))
-                .find(|p| !p.exists())
-                .expect("unbounded range");
-            let kept = if fs::rename(&path, &backup).is_ok() {
-                backup
-            } else {
-                path
-            };
-            Loaded {
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Ok(Loaded {
                 state: Persisted::default(),
-                recovered_from: Some(kept),
-            }
+                recovered_from: None,
+            })
         }
+        Err(e) => return Err(e),
+    };
+    if let Ok(mut state) = parse_state(&bytes) {
+        state.version = state.version.max(VERSION);
+        state.settings = state.settings.sanitized();
+        return Ok(Loaded {
+            state,
+            recovered_from: None,
+        });
     }
+    let backup = (1..)
+        .map(|n| dir.join(format!("{STATE_FILE}.corrupt-{n}")))
+        .find(|p| !p.exists())
+        .expect("unbounded range");
+    fs::rename(&path, &backup)?;
+    Ok(Loaded {
+        state: Persisted::default(),
+        recovered_from: Some(backup),
+    })
+}
+
+fn parse_state(bytes: &[u8]) -> serde_json::Result<Persisted> {
+    let mut state: Value = serde_json::from_slice(bytes)?;
+    // A newer version can have saved a sound or a theme this one doesn't know.
+    if let Some(settings) = state.get_mut("settings").and_then(Value::as_object_mut) {
+        settings.retain(|key, value| Settings::deserialize(json!({ key: value })).is_ok());
+    }
+    serde_json::from_value(state)
 }
 
 pub fn save_state(dir: &Path, state: &Persisted) -> io::Result<()> {
@@ -184,7 +192,7 @@ mod tests {
     #[test]
     fn missing_dir_gives_defaults() {
         let dir = tempdir().unwrap();
-        let loaded = load_state(&dir.path().join("nope"));
+        let loaded = load_state(&dir.path().join("nope")).unwrap();
         assert_eq!(loaded.state, Persisted::default());
         assert!(loaded.recovered_from.is_none());
         assert!(load_sessions(&dir.path().join("nope")).is_empty());
@@ -213,7 +221,7 @@ mod tests {
         p.next_id = 10;
         save_state(&sub, &p).unwrap();
 
-        let loaded = load_state(&sub);
+        let loaded = load_state(&sub).unwrap();
         assert_eq!(loaded.state, p);
         assert!(loaded.recovered_from.is_none());
         assert!(!sub.join("state.json.tmp").exists());
@@ -226,7 +234,7 @@ mod tests {
         save_state(dir.path(), &p).unwrap();
         p.next_id = 42;
         save_state(dir.path(), &p).unwrap();
-        assert_eq!(load_state(dir.path()).state.next_id, 42);
+        assert_eq!(load_state(dir.path()).unwrap().state.next_id, 42);
     }
 
     #[test]
@@ -235,7 +243,7 @@ mod tests {
         let state = dir.path().join("state.json");
 
         fs::write(&state, "{ not json").unwrap();
-        let first = load_state(dir.path());
+        let first = load_state(dir.path()).unwrap();
         assert_eq!(first.state, Persisted::default());
         let b1 = first.recovered_from.unwrap();
         assert!(b1.ends_with("state.json.corrupt-1"));
@@ -243,12 +251,50 @@ mod tests {
         assert!(!state.exists());
 
         fs::write(&state, "also bad").unwrap();
-        let second = load_state(dir.path());
+        let second = load_state(dir.path()).unwrap();
         assert!(second
             .recovered_from
             .unwrap()
             .ends_with("state.json.corrupt-2"));
         assert!(b1.exists());
+    }
+
+    #[test]
+    fn a_damaged_byte_is_backed_up_like_any_other_corrupt_file() {
+        let dir = tempdir().unwrap();
+        let bytes = b"{\"next_id\":42,\"extra\":\"\xff\"}";
+        fs::write(dir.path().join("state.json"), bytes).unwrap();
+        let backup = load_state(dir.path()).unwrap().recovered_from.unwrap();
+        assert!(backup.ends_with("state.json.corrupt-1"));
+        assert_eq!(fs::read(backup).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_state_that_cannot_be_read_is_not_taken_for_a_missing_one() {
+        let dir = tempdir().unwrap();
+        fs::create_dir(dir.path().join("state.json")).unwrap();
+        assert!(load_state(dir.path()).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_state_another_program_holds_is_left_alone() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ: u32 = 1;
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        for (text, share) in [("{\"next_id\":42}", 0), ("{ not json", SHARE_READ)] {
+            fs::write(&path, text).unwrap();
+            let held = OpenOptions::new()
+                .read(true)
+                .share_mode(share)
+                .open(&path)
+                .unwrap();
+            assert!(load_state(dir.path()).is_err(), "{text}");
+            drop(held);
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        }
     }
 
     #[test]
@@ -259,7 +305,7 @@ mod tests {
             r#"{"version":0,"next_id":7,"settings":{"focus_min":40,"future":true},"extra":1}"#,
         )
         .unwrap();
-        let loaded = load_state(dir.path());
+        let loaded = load_state(dir.path()).unwrap();
         assert!(loaded.recovered_from.is_none());
         let s = loaded.state;
         assert_eq!(s.version, VERSION);
@@ -280,7 +326,7 @@ mod tests {
             r#"{"settings":{"volume":9.0,"day_start_hour":8,"day_end_hour":3,"idle_minutes":0}}"#,
         )
         .unwrap();
-        let s = load_state(dir.path()).state.settings;
+        let s = load_state(dir.path()).unwrap().state.settings;
         assert_eq!(s.volume, 1.0);
         assert_eq!((s.day_start_hour, s.day_end_hour), (8, 9));
         assert_eq!(s.idle_minutes, 1);
@@ -294,9 +340,38 @@ mod tests {
             r#"{"version":9,"next_id":3}"#,
         )
         .unwrap();
-        let s = load_state(dir.path()).state;
+        let s = load_state(dir.path()).unwrap().state;
         assert_eq!(s.version, 9);
         assert_eq!(s.next_id, 3);
+    }
+
+    #[test]
+    fn a_setting_with_an_unknown_value_is_the_only_thing_dropped() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("state.json"),
+            r#"{"next_id":3,"settings":{"focus_min":40,"sound":"whales"}}"#,
+        )
+        .unwrap();
+        let loaded = load_state(dir.path()).unwrap();
+        assert_eq!(loaded.recovered_from, None);
+        assert_eq!(loaded.state.next_id, 3);
+        assert_eq!(loaded.state.settings.focus_min, 40);
+        assert_eq!(loaded.state.settings.sound, Settings::default().sound);
+    }
+
+    #[test]
+    fn a_save_that_cannot_finish_leaves_the_last_one_readable() {
+        let dir = tempdir().unwrap();
+        let mut p = Persisted {
+            next_id: 5,
+            ..Persisted::default()
+        };
+        save_state(dir.path(), &p).unwrap();
+        fs::create_dir(dir.path().join("state.json.tmp")).unwrap();
+        p.next_id = 6;
+        assert!(save_state(dir.path(), &p).is_err());
+        assert_eq!(load_state(dir.path()).unwrap().state.next_id, 5);
     }
 
     #[test]
@@ -308,10 +383,10 @@ mod tests {
         };
         save_state(dir.path(), &p).unwrap();
         fs::write(dir.path().join("state.json.tmp"), "{ half").unwrap();
-        assert_eq!(load_state(dir.path()).state.next_id, 5);
+        assert_eq!(load_state(dir.path()).unwrap().state.next_id, 5);
         p.next_id = 6;
         save_state(dir.path(), &p).unwrap();
-        assert_eq!(load_state(dir.path()).state.next_id, 6);
+        assert_eq!(load_state(dir.path()).unwrap().state.next_id, 6);
     }
 
     #[test]
