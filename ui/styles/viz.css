@@ -2,7 +2,7 @@
    One series (focus time) in --focus; "today" is full strength, the rest a muted tone of the same hue. */
 
 :root {
-  --focus-soft: color-mix(in oklab, var(--focus) 45%, var(--viz-surface, var(--bg)));
+  --focus-soft: color-mix(in oklab, var(--focus) 70%, var(--viz-surface, var(--bg)));
   --viz-num: var(--font-num);
   --viz-ease: 300ms var(--ease-out);
 }
