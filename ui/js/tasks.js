@@ -60,10 +60,16 @@ export function closeTaskForm() {
 }
 
 function remove(id) {
-  const { tasks } = state.snap;
+  const { tasks, timer } = state.snap;
   const index = tasks.findIndex((t) => t.id === id);
+  const picked = id === timer.task_id;
   api.taskRemove(id);
-  if (index >= 0) offerUndo('Görev silindi', () => api.taskRestore(tasks[index], index));
+  if (index < 0) return;
+  offerUndo('Görev silindi', async () => {
+    await api.taskRestore(tasks[index], index);
+    // Outside a session the pick went with the task. One made since then stays.
+    if (picked && state.snap.timer.task_id === null) api.taskSelect(id);
+  });
 }
 
 export function initTasks() {
