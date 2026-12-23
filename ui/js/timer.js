@@ -3,7 +3,7 @@ import { pickRemark, remarkText } from './coach.js';
 import { $, h, setText } from './dom.js';
 import { clockParts } from './format.js';
 import { state } from './state.js';
-import { createTimerReader, heroShowsTimer, isFlow, liveFocusMs } from './timing.js';
+import { createBreakCounter, createTimerReader, heroShowsTimer } from './timing.js';
 
 const WORDS = { focus: 'odak', short_break: 'mola', long_break: 'uzun mola' };
 const STATUS_WORDS = { running: 'başladı', paused: 'duraklatıldı', idle: 'hazır' };
@@ -20,6 +20,7 @@ let announced = '';
 let cycleKey = '';
 
 export const readTimer = createTimerReader();
+const breakTurn = createBreakCounter();
 
 function mainLabel({ phase, status }) {
   if (status === 'running') return 'Duraklat';
@@ -42,8 +43,8 @@ function renderCycle({ timer: t, settings }) {
 
 const taskTitle = ({ timer, tasks }) => tasks.find((x) => x.id === timer.task_id)?.title ?? '';
 
-function breakRemark({ timer, remarks }) {
-  const remark = pickRemark(remarks, timer.cycle);
+function breakRemark({ remarks }, turn) {
+  const remark = pickRemark(remarks, turn);
   return remark ? remarkText(remark) : '';
 }
 
@@ -63,7 +64,8 @@ export function renderTimer(snap, now) {
   setText(el.tail, tail);
   renderCycle(snap);
 
-  setText(el.task, t.phase === 'focus' ? taskTitle(snap) : breakRemark(snap));
+  const turn = breakTurn(t.phase);
+  setText(el.task, t.phase === 'focus' ? taskTitle(snap) : breakRemark(snap, turn));
 
   setText(el.mainLabel, mainLabel(t));
   el.skip.hidden = t.status === 'idle' && t.phase === 'focus';

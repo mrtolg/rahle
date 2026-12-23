@@ -32,7 +32,7 @@ export function renderClock(now, snap) {
   }
 
   setText(suffix, timer || faceKind === 'words' ? '' : parts.suffix);
-  setText(spoken, timer ? `Kalan süre ${timer.text}` : `Saat ${parts.hm}`);
+  setText(spoken, timer ? `${timer.flow ? 'Geçen süre' : 'Kalan süre'} ${timer.text}` : `Saat ${parts.hm}`);
   setText(date, dateLine(now));
   topTime.hidden = !timer;
   setText(topTime, parts.hm);

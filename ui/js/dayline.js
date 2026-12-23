@@ -2,7 +2,7 @@ import { $, h, setText } from './dom.js';
 import { durationText, timeText } from './format.js';
 import { daySummary, layoutTicks, nextUp } from './ruler.js';
 import { state } from './state.js';
-import { liveFocusMs } from './timing.js';
+import { countSittings, liveFocusMs } from './timing.js';
 
 const root = $('#dayline');
 const MIN = 60e3;
@@ -53,7 +53,7 @@ export function renderDayline(snap, now) {
   const start = midnight + settings.day_start_hour * HOUR;
   const end = midnight + settings.day_end_hour * HOUR;
   const exams = deadlines.filter((d) => d.at_ms >= midnight && d.at_ms < midnight + 24 * HOUR);
-  const count = spans.length;
+  const count = countSittings(spans);
   const total = today.focus_ms + live;
 
   setText(summary, daySummary(total, count));
