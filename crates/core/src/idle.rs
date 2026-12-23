@@ -1,10 +1,15 @@
+use serde::{Deserialize, Serialize};
+
 use crate::model::{Away, Ms};
 
 /// Notices stretches without input that began during focus, and keeps them until
-/// the user has said whether that was study.
-#[derive(Default, Debug)]
+/// the user has said whether that was study. It is saved with the rest of the
+/// state, so that closing the app or a crash doesn't answer for the user.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
+#[serde(default)]
 pub struct IdleWatch {
     /// When the last check during focus was, and the last input before it.
+    #[serde(skip)]
     seen: Option<(Ms, Ms)>,
     /// Start of an absence that is not over yet.
     since: Option<Ms>,
@@ -12,9 +17,10 @@ pub struct IdleWatch {
 }
 
 impl IdleWatch {
-    /// Takes the time since the last input. True when an absence is over and
-    /// ready to ask about.
+    /// Takes the time since the last input. True when there is something new to
+    /// save: an absence began, or one is over and ready to ask about.
     pub fn check(&mut self, idle_ms: Ms, threshold_ms: Ms, now: Ms, focusing: bool) -> bool {
+        let was_away = self.in_progress();
         let last_input = now - idle_ms;
         let seen = self.seen.take();
         self.seen = focusing.then_some((now, last_input));
@@ -30,7 +36,7 @@ impl IdleWatch {
             if focusing || seen.is_some() {
                 self.since.get_or_insert(last_input);
             }
-            return false;
+            return self.in_progress() != was_away;
         }
         self.end_absence(last_input)
     }
@@ -55,10 +61,23 @@ impl IdleWatch {
         self.since.is_some()
     }
 
-    /// Hands out every absence, one still in progress ending now, and starts afresh.
-    pub fn settle(&mut self, now: Ms) -> Vec<Away> {
-        self.end_absence(now);
-        std::mem::take(self).pending
+    /// Hands out the absences that were asked about. One still in progress stays,
+    /// to be asked about when it is over.
+    pub fn answer(&mut self) -> Vec<Away> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// The watch ends at `at`, and an absence in progress with it. The next check
+    /// starts afresh.
+    pub fn stop(&mut self, at: Ms) {
+        self.seen = None;
+        self.end_absence(at);
+    }
+
+    /// Drops everything. True when there was an absence to drop.
+    pub fn forget(&mut self) -> bool {
+        let dropped = std::mem::take(self);
+        dropped.since.is_some() || !dropped.pending.is_empty()
     }
 }
 
@@ -85,7 +104,8 @@ mod tests {
     fn nothing_is_asked_while_input_stays_away() {
         let mut w = IdleWatch::default();
         assert!(!check(&mut w, 20, 5, true));
-        assert!(!check(&mut w, 25, 10, true));
+        // That it began is worth saving.
+        assert!(check(&mut w, 25, 10, true));
         assert!(w.in_progress());
         assert!(!check(&mut w, 34, 19, true));
         assert!(w.pending().is_empty());
@@ -99,8 +119,8 @@ mod tests {
         assert_eq!(w.pending(), [away(18, 31)]);
         assert!(!w.in_progress());
         assert!(!check(&mut w, 33, 0, true));
-        assert_eq!(w.settle(33 * M), [away(18, 31)]);
-        assert!(w.settle(33 * M).is_empty());
+        assert_eq!(w.answer(), [away(18, 31)]);
+        assert!(w.answer().is_empty());
     }
 
     #[test]
@@ -108,7 +128,7 @@ mod tests {
         let mut w = IdleWatch::default();
         assert!(!check(&mut w, 30, 9, true));
         assert!(!check(&mut w, 31, 0, true));
-        assert!(w.settle(31 * M).is_empty());
+        assert!(w.pending().is_empty());
     }
 
     #[test]
@@ -120,7 +140,7 @@ mod tests {
         }
         assert_eq!(w.pending(), [away(18, 31)]);
         assert!(check(&mut w, 140, 0, true));
-        assert_eq!(w.settle(141 * M), [away(18, 31), away(120, 140)]);
+        assert_eq!(w.pending(), [away(18, 31), away(120, 140)]);
     }
 
     #[test]
@@ -131,7 +151,7 @@ mod tests {
         assert!(!check(&mut w, 30, 22, true));
         assert!(!check(&mut w, 39, 31, false));
         assert!(check(&mut w, 40, 0, false));
-        assert_eq!(w.settle(41 * M), [away(8, 40)]);
+        assert_eq!(w.pending(), [away(8, 40)]);
     }
 
     #[test]
@@ -154,11 +174,52 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_closes_an_absence_still_in_progress() {
+    fn an_answer_is_only_about_the_absence_that_was_asked_about() {
         let mut w = IdleWatch::default();
         check(&mut w, 30, 12, true);
-        assert_eq!(w.settle(31 * M), [away(18, 31)]);
-        assert!(!w.in_progress());
+        for minute in 31..=180 {
+            check(&mut w, minute, (minute - 120).max(0), true);
+        }
+        assert_eq!(w.answer(), [away(18, 31)]);
+        assert!(check(&mut w, 181, 0, true));
+        assert_eq!(w.answer(), [away(120, 181)]);
+    }
+
+    fn restarted(w: &IdleWatch) -> IdleWatch {
+        serde_json::from_str(&serde_json::to_string(w).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn an_absence_is_asked_about_after_a_restart() {
+        // The app closed or crashed at 90 with an open question and nobody there.
+        let mut w = IdleWatch::default();
+        check(&mut w, 30, 12, true);
+        for minute in 31..=90 {
+            check(&mut w, minute, (minute - 70).max(0), true);
+        }
+        let mut w = restarted(&w);
+        w.stop(90 * M);
+        assert!(!check(&mut w, 600, 0, false));
+        assert_eq!(w.pending(), [away(18, 31), away(70, 90)]);
+        assert_eq!(restarted(&w).answer(), [away(18, 31), away(70, 90)]);
+    }
+
+    #[test]
+    fn time_while_the_app_was_closed_is_no_absence() {
+        let mut w = IdleWatch::default();
+        check(&mut w, 30, 0, true);
+        let mut w = restarted(&w);
+        assert!(!check(&mut w, 600, 0, true));
+    }
+
+    #[test]
+    fn an_absence_that_was_stopped_is_not_noticed_again() {
+        let mut w = IdleWatch::default();
+        check(&mut w, 30, 12, true);
+        w.stop(30 * M);
+        assert!(!check(&mut w, 31, 13, false));
+        assert!(!check(&mut w, 32, 0, false));
+        assert_eq!(w.pending(), [away(18, 30)]);
     }
 
     #[test]
@@ -167,13 +228,14 @@ mod tests {
         let mut w = IdleWatch::default();
         assert!(!check(&mut w, 60, 5, true));
         assert!(check(&mut w, 540, 0, true));
-        assert_eq!(w.settle(540 * M), [away(55, 540)]);
+        assert_eq!(w.pending(), [away(55, 540)]);
 
         // The same with nobody there yet when it wakes.
+        let mut w = IdleWatch::default();
         check(&mut w, 60, 5, true);
-        assert!(!check(&mut w, 540, 485, true));
+        assert!(check(&mut w, 540, 485, true));
         assert!(check(&mut w, 545, 0, true));
-        assert_eq!(w.settle(545 * M), [away(55, 545)]);
+        assert_eq!(w.pending(), [away(55, 545)]);
     }
 
     #[test]
@@ -198,7 +260,7 @@ mod tests {
         let mut w = IdleWatch::default();
         check(&mut w, 10, 0, true);
         assert!(check(&mut w, 540, 0, false));
-        assert_eq!(w.settle(540 * M), [away(10, 540)]);
+        assert_eq!(w.pending(), [away(10, 540)]);
     }
 
     #[test]
@@ -211,15 +273,20 @@ mod tests {
         assert!(!check(&mut w, 300, 0, false));
         // Nor does the time before a phase count as a gap in it.
         assert!(!check(&mut w, 600, 0, true));
-        assert!(w.settle(600 * M).is_empty());
+        assert!(w.pending().is_empty());
     }
 
     #[test]
-    fn an_answer_forgets_when_the_last_check_was() {
+    fn a_watch_that_was_off_starts_afresh() {
         let mut w = IdleWatch::default();
         check(&mut w, 10, 0, true);
-        w.settle(10 * M);
+        assert!(!w.forget());
         assert!(!check(&mut w, 300, 0, true));
+
+        check(&mut w, 320, 15, true);
+        assert!(w.forget());
+        assert!(!check(&mut w, 330, 0, true));
+        assert!(w.pending().is_empty());
     }
 
     #[test]
@@ -227,8 +294,11 @@ mod tests {
         let mut w = IdleWatch::default();
         check(&mut w, 100, 12, true);
         check(&mut w, 41, 0, true);
-        assert_eq!(w.settle(41 * M), [away(88, 88)]);
+        assert_eq!(w.pending(), [away(88, 88)]);
+
+        let mut w = IdleWatch::default();
         check(&mut w, 100, 12, true);
-        assert_eq!(w.settle(41 * M), [away(88, 88)]);
+        w.stop(41 * M);
+        assert_eq!(w.pending(), [away(88, 88)]);
     }
 }

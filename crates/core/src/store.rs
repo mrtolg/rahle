@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::idle::IdleWatch;
 use crate::model::{Away, Deadline, Id, Ms, Note, Session, Settings, Task, TimerState};
 
 pub const VERSION: u32 = 1;
@@ -24,6 +25,7 @@ pub struct Persisted {
     pub version: u32,
     pub settings: Settings,
     pub timer: TimerState,
+    pub idle: IdleWatch,
     pub tasks: Vec<Task>,
     pub deadlines: Vec<Deadline>,
     pub notes: Vec<Note>,
@@ -39,6 +41,7 @@ impl Default for Persisted {
             version: VERSION,
             settings: Settings::default(),
             timer: TimerState::default(),
+            idle: IdleWatch::default(),
             tasks: Vec::new(),
             deadlines: Vec::new(),
             notes: Vec::new(),
@@ -418,6 +421,8 @@ mod tests {
             at_ms: 9,
         });
         p.next_id = 10;
+        p.idle.check(600_000, 600_000, 1_000_000, true);
+        p.idle.stop(1_000_000);
         save_state(&sub, &p).unwrap();
 
         let loaded = load_state(&sub).unwrap();

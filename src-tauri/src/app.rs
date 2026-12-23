@@ -4,7 +4,6 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rahle_core::history;
-use rahle_core::idle::IdleWatch;
 use rahle_core::log::StudyLog;
 use rahle_core::model::{
     History, Id, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode,
@@ -37,7 +36,6 @@ pub struct Core {
     last_day: i64,
     /// When the mark for a crash was last written.
     last_alive: Ms,
-    idle: IdleWatch,
     /// The last save left something out, and the user has been told.
     save_failed: bool,
 }
@@ -86,9 +84,13 @@ impl Core {
             );
             notify(app, "Kayıtlı veriler okunamadı", &body);
         }
-        let data = loaded.state;
+        let mut data = loaded.state;
         // Taking the mark deletes it, so it comes last.
-        let (timer, cut_off) = Timer::restore(data.timer.clone(), store::take_alive(&dir));
+        let alive = store::take_alive(&dir);
+        let (timer, cut_off) = Timer::restore(data.timer.clone(), alive);
+        if let Some(at) = alive {
+            data.idle.stop(at);
+        }
         let now = now_ms();
         let mut core = Self {
             timer,
@@ -97,7 +99,6 @@ impl Core {
             done,
             last_day: stats::local_day(now, utc_offset_min()),
             last_alive: 0,
-            idle: IdleWatch::default(),
             save_failed: false,
             dir,
         };
@@ -124,7 +125,7 @@ impl Core {
             week: stats::week_stats(self.log.sessions(), today, offset),
             pace: stats::pace(&self.data.deadlines, self.log.sessions(), now, offset),
             remarks: self.remarks(&self.sessions_until(now), now, offset),
-            away: self.idle.pending().to_vec(),
+            away: self.data.idle.pending().to_vec(),
             now_ms: now,
             utc_offset_min: offset,
         }
@@ -245,11 +246,10 @@ impl Core {
         self.timer.toggle(now, &self.data.settings)
     }
 
-    /// The user's word on every absence up to now: study all the same, or time
+    /// The user's word on the absences asked about: study all the same, or time
     /// that has to come out of the log.
     pub fn answer_idle(&mut self, app: &AppHandle, still_working: bool, now: Ms) {
-        self.check_idle(now);
-        let away = self.idle.settle(now);
+        let away = self.data.idle.answer();
         if still_working {
             return;
         }
@@ -263,23 +263,38 @@ impl Core {
         s.status == Status::Running && s.phase == Phase::Focus
     }
 
-    /// True when there is something new to ask about, or an open question goes away.
+    /// For when the app closes. The clock stops, so that the time until the next
+    /// start isn't counted. An absence still in progress is asked about then.
+    pub fn close(&mut self, app: &AppHandle, now: Ms) {
+        self.check_idle(now);
+        self.data.idle.stop(now);
+        let events = self.timer.pause(now);
+        self.apply(app, events);
+        self.commit(app, now);
+    }
+
+    /// True when there is something new to save.
     fn check_idle(&mut self, now: Ms) -> bool {
         if !self.data.settings.idle_check {
-            return !self.idle.settle(now).is_empty();
+            return self.data.idle.forget();
         }
         let Some(idle) = idle::idle_ms() else {
             return false;
         };
         let threshold = Ms::from(self.data.settings.idle_minutes) * 60_000;
-        self.idle
-            .check(idle as Ms, threshold, now, self.focus_running())
+        let focusing = self.focus_running();
+        self.data.idle.check(idle as Ms, threshold, now, focusing)
     }
 
-    /// Leaves a mark on disk every minute of focus, so that a crash or a power cut
-    /// costs no more than that.
+    /// Whether anything goes on that a crash would cut off.
+    fn under_way(&self) -> bool {
+        self.focus_running() || self.data.idle.in_progress()
+    }
+
+    /// Leaves a mark on disk every minute of focus or of an absence, so that a
+    /// crash or a power cut costs no more than that.
     fn mark_alive(&mut self, now: Ms) {
-        if !self.focus_running() || (now - self.last_alive).abs() < 60_000 {
+        if !self.under_way() || (now - self.last_alive).abs() < 60_000 {
             return;
         }
         self.last_alive = now;
@@ -296,8 +311,7 @@ impl Core {
     }
 
     fn next_wait(&self, now: Ms) -> Duration {
-        let watching =
-            self.data.settings.idle_check && (self.focus_running() || self.idle.in_progress());
+        let watching = self.data.settings.idle_check && self.under_way();
         let poll = if watching { 15_000 } else { 60_000 };
         let until_deadline = self
             .timer
@@ -346,10 +360,12 @@ pub fn spawn_scheduler(app: AppHandle) {
             dirty |= core.day_changed(now);
             dirty |= core.check_idle(now);
             dirty |= core.save_failed;
-            core.mark_alive(now);
             if dirty {
                 core.commit(&app, now);
             }
+            // Only after the save: a crash must not find the mark without the
+            // absence that ends there.
+            core.mark_alive(now);
             let wait = core.next_wait(now);
             core = shared.wake.wait_timeout(core, wait).unwrap().0;
         }

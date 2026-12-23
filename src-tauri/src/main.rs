@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use app::{mutate, notify, spawn_scheduler, Core, Shared};
+use app::{notify, now_ms, spawn_scheduler, Core, Shared};
 use window::Geometry;
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
@@ -156,11 +156,8 @@ fn main() {
         if let RunEvent::Exit = event {
             // Shutting the computer down or quitting from a menu closes no window first.
             commands::save_geometry(app);
-            // Stop the clock so time while the app is closed isn't counted.
-            mutate(app, |core, now| {
-                let events = core.timer.pause(now);
-                core.apply(app, events);
-            });
+            let shared = app.state::<Arc<Shared>>();
+            shared.core.lock().unwrap().close(app, now_ms());
         }
     });
 }

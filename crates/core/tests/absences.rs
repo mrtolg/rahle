@@ -40,6 +40,7 @@ impl Desk {
         }));
     }
 
+    /// True when there is something new to ask.
     fn poll(&mut self) -> bool {
         let events = self.timer.tick(self.now, &self.cfg);
         self.record(events);
@@ -50,7 +51,9 @@ impl Desk {
             .iter()
             .find(|(from, to)| (from * M..to * M).contains(&self.now))
             .map_or(0, |(from, _)| self.now - from * M);
-        self.watch.check(idle, 10 * M, self.now, focusing)
+        let asked = self.watch.pending().len();
+        self.watch.check(idle, 10 * M, self.now, focusing);
+        self.watch.pending().len() > asked
     }
 
     /// Runs up to `minute` and returns the minutes at which there was something to ask.
@@ -66,7 +69,7 @@ impl Desk {
     }
 
     fn was_not_working(&mut self) {
-        let away = self.watch.settle(self.now);
+        let away = self.watch.answer();
         let events = self.timer.pause_without(&away, self.now);
         self.record(events);
         self.log = without(std::mem::take(&mut self.log), &away);
