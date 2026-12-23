@@ -14,7 +14,7 @@ Most of what can go wrong in Rahle is arithmetic on time: when a phase ends, whi
 
 `npm test` runs all but the last, and so does CI on every push, along with clippy and a build of the shell on Windows. The end-to-end test is run by hand before a release. It drives the window through WebView2's debugging port, which WKWebView on macOS does not have, and which WebView2 on GitHub's hosted Windows runner never opened in five attempts (the app starts there, but the port file is not written).
 
-The end-to-end test sets `RAHLE_DATA_DIR` and `WEBVIEW2_USER_DATA_FOLDER`, and its first assertion is that the app started empty, so it cannot touch real study data.
+The end-to-end test sets `RAHLE_DATA_DIR` and `WEBVIEW2_USER_DATA_FOLDER`, and its first assertion is that the app started empty, so it cannot touch real study data. The window is a real one on the screen: a mouse moved over it, or another window brought to the front, counts as input and can fail a step.
 
 ## Coverage
 
