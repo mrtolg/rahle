@@ -234,7 +234,10 @@ async function boot() {
   // A click on an answer leaves the focus in a note or task that is being typed, or the rest would run as shortcuts.
   idlePrompt.addEventListener('mousedown', (e) => e.preventDefault());
   $('#btn-week').addEventListener('click', openHistory);
-  listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
+  listsButton.addEventListener('click', (e) => {
+    if (e.detail) listsButton.blur();
+    showLists(root.dataset.lists !== 'on');
+  });
   if (/Mac/.test(navigator.platform)) {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
   }

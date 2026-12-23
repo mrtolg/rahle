@@ -13,7 +13,9 @@ export function createSheet(el) {
       // An open panel would stay above the sheet, on a board that no longer responds.
       document.querySelector(':popover-open')?.hidePopover();
       current?.hide();
-      opener = document.activeElement;
+      // After a click, focus back on the button would take the next Space, which is meant for the timer.
+      const from = document.activeElement;
+      opener = from.matches(':focus-visible') ? from : null;
       el.hidden = false;
       el.scrollTop = 0;
       scrim.hidden = false;
@@ -23,11 +25,13 @@ export function createSheet(el) {
     },
     hide() {
       if (el.hidden) return false;
+      // Leaving a field saves what was typed in it, which hiding it may not.
+      document.activeElement.blur();
       el.hidden = true;
       scrim.hidden = true;
       board.inert = false;
       current = null;
-      opener?.focus?.();
+      opener?.focus();
       return true;
     },
   };
