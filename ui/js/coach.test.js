@@ -39,6 +39,17 @@ test('no recorded study is put down to the name, since that is how it is looked 
   );
 });
 
+test('less than a minute is still study', () => {
+  assert.equal(
+    remarkText({ kind: 'exam_behind', title: 'Fizik II', needed_ms: HOUR, average_ms: 50e3 }),
+    'Fizik II için günde 1 sa gerekiyor, son günlerde ortalaman 1 dk’dan az.',
+  );
+  assert.equal(
+    remarkText({ kind: 'versus_usual', today_ms: 50e3, usual_ms: HOUR }),
+    'Bugün 1 dk’dan az çalıştın, bu saate kadar genelde 1 sa oluyordu.',
+  );
+});
+
 test('the best hours are written like every other hour', () => {
   assert.equal(
     remarkText({ kind: 'best_hours', start_hour: 8, end_hour: 10, percent: 40 }),
