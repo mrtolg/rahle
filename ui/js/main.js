@@ -137,7 +137,7 @@ function nextFace() {
   api.settingsUpdate({ ...settings, clock_face: next });
 }
 
-const typing = (el) => el.matches?.('input, textarea, select, [contenteditable]');
+const typing = (el) => el.matches?.('input, textarea, select, option, [contenteditable]');
 const pressable = (el) => el.matches?.('button, summary, a, [role="button"]');
 
 const SHORTCUTS = {
