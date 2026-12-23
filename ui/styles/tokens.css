@@ -56,3 +56,23 @@ html { transition: --phase 400ms ease; }
 @media (prefers-reduced-motion: reduce) {
   html { transition: none; }
 }
+
+/* A contrast theme replaces backgrounds and drops gradients and shadows. These shapes are made of
+   nothing else, so they paint themselves in the theme's own colours. */
+@media (forced-colors: active) {
+  .field input[type="checkbox"], .snd-level input, .segmented, .swatches, .choice::before, .cal-grid,
+  .cycle, #dayline, .week-chart, .subject-bars, .pace, .mini-bar {
+    forced-color-adjust: none;
+    color: CanvasText;
+    --bg: Canvas;
+    --raised: Canvas;
+    --fg: CanvasText;
+    --muted: CanvasText;
+    --track: GrayText;
+    --line: GrayText;
+    --focus: Highlight;
+    --focus-soft: Highlight;
+    --break: Highlight;
+    --phase: Highlight;
+  }
+}
