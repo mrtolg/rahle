@@ -57,12 +57,13 @@ impl Timer {
         if self.state.status != Status::Running {
             return Vec::new();
         }
+        let now = self.capped(now);
         let events = self.record_stretch(now);
         let started = self.state.segment_started_at_ms.take().unwrap_or(now);
         self.state.elapsed_ms += (now - started).max(0);
         self.state.status = Status::Paused;
         if let Some(end) = self.state.ends_at_ms.take() {
-            self.state.remaining_ms = Some((end - now).max(0));
+            self.state.remaining_ms = Some(end - now);
         }
         events
     }
@@ -182,9 +183,15 @@ impl Timer {
         self.state.ends_at_ms
     }
 
+    /// After a sleep the end of a countdown can lie hours back, with no tick since.
+    fn capped(&self, now: Ms) -> Ms {
+        self.state.ends_at_ms.map_or(now, |end| end.min(now))
+    }
+
     /// The running focus stretch as a session ending at `end`, if there is one worth keeping.
     pub fn running_stretch(&self, end: Ms) -> Option<Session> {
         let s = &self.state;
+        let end = self.capped(end);
         match (s.status, s.phase, s.segment_started_at_ms) {
             (Status::Running, Phase::Focus, Some(start)) if end - start >= MIN_SESSION_MS => {
                 Some(Session {
@@ -442,6 +449,21 @@ mod tests {
         let ev = t.tick(8 * 60 * M, &c);
         assert_eq!(sessions(&ev)[0].end_ms, 25 * M);
         assert_eq!(t.state().status, Status::Idle);
+    }
+
+    #[test]
+    fn whatever_comes_before_an_overdue_tick_logs_no_more_than_the_phase() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(0, &c, None);
+        assert_eq!(t.running_stretch(8 * 60 * M).unwrap().end_ms, 25 * M);
+
+        let mut paused = t.clone();
+        assert_eq!(spans(&paused.pause(8 * 60 * M)), [(0, 25 * M)]);
+        assert_eq!(paused.state().elapsed_ms, 25 * M);
+        assert_eq!(paused.state().remaining_ms, Some(0));
+        assert_eq!(spans(&t.clone().skip(8 * 60 * M, &c)), [(0, 25 * M)]);
+        assert_eq!(spans(&t.reset(8 * 60 * M)), [(0, 25 * M)]);
     }
 
     #[test]
