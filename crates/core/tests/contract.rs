@@ -2,7 +2,9 @@
 //! name or an enum spelling drifts. `contract/` is read by this file and by
 //! `ui/js/contract.test.js`; both sides have to agree with it.
 
-use rahle_core::model::{Away, Remark, Settings};
+use rahle_core::model::{History, Remark, Settings, Snapshot};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> Value {
@@ -59,12 +61,17 @@ fn remarks_match_the_shared_examples() {
     assert_eq!(kinds.len(), 9, "every kind needs an example");
 }
 
+/// Reads an example and writes it back: a renamed field is either missing on the
+/// way in or different on the way out.
+fn assert_survives<T: Serialize + DeserializeOwned>(example: Value) {
+    let read: T = serde_json::from_value(example.clone()).unwrap();
+    assert_eq!(serde_json::to_value(read).unwrap(), example);
+}
+
 #[test]
-fn absences_are_spelled_the_way_the_ui_reads_them() {
-    let away = Away {
-        from_ms: 1,
-        to_ms: 2,
-    };
-    let json = json!({ "from_ms": 1, "to_ms": 2 });
-    assert_eq!(serde_json::to_value(away).unwrap(), json);
+fn what_the_ui_is_sent_matches_the_shared_examples() {
+    let mut snapshot = fixture("snapshot.json");
+    snapshot["settings"] = fixture("default-settings.json");
+    assert_survives::<Snapshot>(snapshot);
+    assert_survives::<History>(fixture("history.json"));
 }

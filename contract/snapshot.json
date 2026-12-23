@@ -1,0 +1,95 @@
+{
+  "timer": {
+    "phase": "focus",
+    "status": "running",
+    "mode": "pomodoro",
+    "ends_at_ms": 1790001200000,
+    "remaining_ms": 1500000,
+    "segment_started_at_ms": 1789999700000,
+    "elapsed_ms": 300000,
+    "cycle": 1,
+    "task_id": 1
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Fizik problemleri",
+      "subject": "Fizik II",
+      "done": true,
+      "done_at_ms": 1790000000000
+    }
+  ],
+  "deadlines": [
+    {
+      "id": 2,
+      "title": "Fizik II",
+      "at_ms": 1790345600000,
+      "target_hours": 12.0,
+      "created_at_ms": 1789913600000
+    }
+  ],
+  "notes": [
+    {
+      "id": 3,
+      "text": "Kütüphaneye sor",
+      "at_ms": 1790000000000
+    }
+  ],
+  "today": {
+    "focus_ms": 1500000,
+    "spans": [
+      {
+        "start_ms": 1789998200000,
+        "end_ms": 1789999700000,
+        "task_id": 1
+      }
+    ],
+    "by_subject": [
+      {
+        "subject": "Fizik II",
+        "focus_ms": 1500000
+      }
+    ],
+    "by_task": [
+      {
+        "task_id": 1,
+        "focus_ms": 1500000
+      }
+    ]
+  },
+  "week": {
+    "days_ms": [
+      1500000,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "total_ms": 1500000,
+    "streak_days": 1
+  },
+  "pace": [
+    {
+      "deadline_id": 2,
+      "remaining_ms": 39600000,
+      "needed_today_ms": 10800000,
+      "done_today_ms": 1500000
+    }
+  ],
+  "remarks": [
+    {
+      "kind": "learning",
+      "days_left": 3
+    }
+  ],
+  "away": [
+    {
+      "from_ms": 1789985600000,
+      "to_ms": 1789989200000
+    }
+  ],
+  "now_ms": 1790000000000,
+  "utc_offset_min": 180
+}

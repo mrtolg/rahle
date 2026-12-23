@@ -112,7 +112,7 @@ export function createMock() {
       const start_ms = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i).getTime();
       const isToday = start_ms === startOfDay(Date.now());
       const past = start_ms < Date.now() && !isToday && minutes > 0;
-      const entries = isToday ? s.sessions.filter((x) => x.start_ms >= start_ms)
+      const entries = isToday ? s.sessions.filter((x) => x.start_ms >= start_ms).map(({ task_id, ...entry }) => entry)
         : past ? [
           { start_ms: start_ms + 9.5 * HOUR, end_ms: start_ms + 9.5 * HOUR + minutes * MIN * 0.6, task: 'Seriler, alıştırmalar', subject: 'Matematik' },
           { start_ms: start_ms + 14 * HOUR, end_ms: start_ms + 14 * HOUR + minutes * MIN * 0.4, task: null, subject: null },

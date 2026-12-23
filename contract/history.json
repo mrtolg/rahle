@@ -1,0 +1,36 @@
+{
+  "week": {
+    "days": [
+      {
+        "start_ms": 1789964000000,
+        "focus_ms": 1500000,
+        "longest_ms": 1500000,
+        "by_subject": [
+          {
+            "subject": "Fizik II",
+            "focus_ms": 1500000
+          }
+        ],
+        "entries": [
+          {
+            "start_ms": 1789998200000,
+            "end_ms": 1789999700000,
+            "task": "Fizik problemleri",
+            "subject": "Fizik II"
+          }
+        ],
+        "done": [
+          "Olasılık özeti"
+        ]
+      }
+    ],
+    "total_ms": 1500000,
+    "has_earlier": true
+  },
+  "remarks": [
+    {
+      "kind": "learning",
+      "days_left": 3
+    }
+  ]
+}
