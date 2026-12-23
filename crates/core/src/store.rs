@@ -10,6 +10,8 @@ use crate::sessions::without;
 
 pub const VERSION: u32 = 1;
 
+const MAX_TEXT: usize = 200;
+
 const STATE_FILE: &str = "state.json";
 const SESSIONS_FILE: &str = "sessions.jsonl";
 const AWAY_FILE: &str = "away.jsonl";
@@ -49,6 +51,37 @@ impl Persisted {
         self.next_id += 1;
         id
     }
+
+    /// Puts a removed task back as it was, at its old place in the list.
+    pub fn restore_task(&mut self, mut task: Task, index: usize) {
+        let Some(title) = clean(&task.title) else {
+            return;
+        };
+        if self.tasks.iter().any(|t| t.id == task.id) {
+            return;
+        }
+        task.title = title;
+        task.subject = task.subject.as_deref().and_then(clean);
+        self.tasks.insert(index.min(self.tasks.len()), task);
+    }
+
+    pub fn restore_deadline(&mut self, mut deadline: Deadline) {
+        let Some(title) = clean(&deadline.title) else {
+            return;
+        };
+        if self.deadlines.iter().any(|d| d.id == deadline.id) {
+            return;
+        }
+        deadline.title = title;
+        self.deadlines.push(deadline);
+        self.deadlines.sort_by_key(|d| d.at_ms);
+    }
+}
+
+/// Trims and caps a text from the UI; None when nothing is left of it.
+pub fn clean(text: &str) -> Option<String> {
+    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    (!text.is_empty()).then_some(text)
 }
 
 pub struct Loaded {
@@ -237,6 +270,89 @@ mod tests {
         drop(claimed);
         assert!(claim(dir.path()).unwrap().is_some());
         assert!(claim(&dir.path().join("nope")).is_err());
+    }
+
+    fn task(id: Id, title: &str) -> Task {
+        Task {
+            id,
+            title: title.into(),
+            subject: None,
+            done: false,
+            done_at_ms: None,
+        }
+    }
+
+    #[test]
+    fn a_restored_task_is_the_same_one_at_the_same_place() {
+        let mut p = Persisted::default();
+        let done = Task {
+            subject: Some("Fizik II".into()),
+            done: true,
+            done_at_ms: Some(5),
+            ..task(2, "özet")
+        };
+        p.tasks = vec![task(1, "a"), done.clone(), task(3, "c")];
+        let before = p.clone();
+        p.tasks.remove(1);
+        p.restore_task(done.clone(), 1);
+        assert_eq!(p, before);
+        // A second undo of the same removal, or one that comes after the list got shorter.
+        p.restore_task(done.clone(), 0);
+        assert_eq!(p, before);
+        p.tasks.clear();
+        p.restore_task(done.clone(), 1);
+        assert_eq!(p.tasks, [done]);
+    }
+
+    #[test]
+    fn a_restored_exam_keeps_the_hours_studied_for_it() {
+        const H: Ms = 3_600_000;
+        let exam = |id, title: &str, at_ms| Deadline {
+            id,
+            title: title.into(),
+            at_ms,
+            target_hours: Some(20.0),
+            created_at_ms: 0,
+        };
+        let physics = exam(1, "Fizik II", 100 * H);
+        let mut p = Persisted {
+            deadlines: vec![physics.clone(), exam(2, "Kimya", 200 * H)],
+            ..Persisted::default()
+        };
+        let log = [Session {
+            end_ms: 14 * H,
+            subject: Some("Fizik II".into()),
+            ..session(H)
+        }];
+        let pace = |p: &Persisted| crate::stats::pace(&p.deadlines, &log, 20 * H, 0);
+        let before = (p.clone(), pace(&p));
+        assert_eq!(before.1[0].remaining_ms, 7 * H);
+
+        p.deadlines.remove(0);
+        p.restore_deadline(physics.clone());
+        assert_eq!((p.clone(), pace(&p)), before);
+        p.restore_deadline(physics);
+        assert_eq!(p, before.0);
+    }
+
+    #[test]
+    fn restored_texts_are_held_to_the_same_rules_as_new_ones() {
+        let mut p = Persisted::default();
+        let long = Task {
+            subject: Some("  ".into()),
+            ..task(1, &format!(" {}", "ş".repeat(300)))
+        };
+        p.restore_task(long, 0);
+        p.restore_task(task(2, "  "), 0);
+        assert_eq!(p.tasks, [task(1, &"ş".repeat(200))]);
+        p.restore_deadline(Deadline {
+            id: 3,
+            title: " ".into(),
+            at_ms: 1,
+            target_hours: None,
+            created_at_ms: 0,
+        });
+        assert!(p.deadlines.is_empty());
     }
 
     #[test]

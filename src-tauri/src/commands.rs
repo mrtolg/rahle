@@ -3,18 +3,13 @@ use std::sync::Arc;
 use rahle_core::model::{
     Deadline, History, Id, Ms, Note, Settings, Snapshot, Task, Theme, WindowMode,
 };
+use rahle_core::store::clean;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{mutate, notify, now_ms, Shared};
 
-const MAX_TEXT: usize = 200;
 const MAX_NOTES: usize = 100;
-
-fn clean(text: &str) -> Option<String> {
-    let text: String = text.trim().chars().take(MAX_TEXT).collect();
-    (!text.is_empty()).then_some(text)
-}
 
 #[tauri::command]
 pub fn get_snapshot(app: AppHandle) -> Snapshot {
@@ -113,6 +108,11 @@ pub fn task_remove(app: AppHandle, id: Id) {
 }
 
 #[tauri::command]
+pub fn task_restore(app: AppHandle, task: Task, index: usize) {
+    mutate(&app, |core, _| core.data.restore_task(task, index));
+}
+
+#[tauri::command]
 pub fn task_move(app: AppHandle, id: Id, index: usize) {
     mutate(&app, |core, _| {
         let tasks = &mut core.data.tasks;
@@ -143,6 +143,11 @@ pub fn deadline_add(app: AppHandle, title: String, at_ms: Ms, target_hours: Opti
 #[tauri::command]
 pub fn deadline_remove(app: AppHandle, id: Id) {
     mutate(&app, |core, _| core.data.deadlines.retain(|d| d.id != id));
+}
+
+#[tauri::command]
+pub fn deadline_restore(app: AppHandle, deadline: Deadline) {
+    mutate(&app, |core, _| core.data.restore_deadline(deadline));
 }
 
 #[tauri::command]
