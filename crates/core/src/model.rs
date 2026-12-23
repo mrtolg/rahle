@@ -51,6 +51,8 @@ pub struct TimerState {
     pub remaining_ms: Option<Ms>,
     /// Start of the current running stretch; None unless running.
     pub segment_started_at_ms: Option<Ms>,
+    /// When the phase was started; None while it waits.
+    pub phase_started_at_ms: Option<Ms>,
     /// Time already run in this phase before the current stretch.
     pub elapsed_ms: Ms,
     /// Focus phases completed since the last long break or reset.

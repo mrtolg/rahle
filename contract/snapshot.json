@@ -6,6 +6,7 @@
     "ends_at_ms": 1790001200000,
     "remaining_ms": 1500000,
     "segment_started_at_ms": 1789999700000,
+    "phase_started_at_ms": 1789999400000,
     "elapsed_ms": 300000,
     "cycle": 1,
     "task_id": 1

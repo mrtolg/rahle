@@ -253,8 +253,11 @@ impl Core {
         if still_working {
             return;
         }
-        let events = self.timer.pause_without(&away, now);
-        self.apply(app, events);
+        if self.focus_running() {
+            let events = self.timer.pause(now);
+            self.apply(app, events);
+        }
+        self.timer.give_back(self.log.sessions(), &away);
         self.log.take_out(&away);
     }
 

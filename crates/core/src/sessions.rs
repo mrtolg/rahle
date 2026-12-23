@@ -1,4 +1,4 @@
-use crate::model::{Away, Session, Task};
+use crate::model::{Away, Ms, Session, Task};
 use crate::timer::MIN_SESSION_MS;
 
 /// Copies the task's title and subject onto the session.
@@ -7,6 +7,10 @@ pub fn named<'a>(mut session: Session, tasks: impl IntoIterator<Item = &'a Task>
     session.task = task.map(|t| t.title.clone());
     session.subject = task.and_then(|t| t.subject.clone());
     session
+}
+
+pub(crate) fn total_ms(sessions: &[Session]) -> Ms {
+    sessions.iter().map(|s| s.end_ms - s.start_ms).sum()
 }
 
 /// The log with the time `away` taken out. A session around an absence becomes two.
@@ -44,7 +48,7 @@ fn cut(session: Session, away: &Away) -> Vec<Session> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Id, Ms};
+    use crate::model::Id;
 
     fn task(id: Id, title: &str, subject: Option<&str>) -> Task {
         Task {
