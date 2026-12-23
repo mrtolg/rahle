@@ -3,7 +3,7 @@
 
 use rahle_core::idle::IdleWatch;
 use rahle_core::log::StudyLog;
-use rahle_core::model::{Ms, Phase, Settings, Status, TimerMode};
+use rahle_core::model::{Away, Id, Ms, Phase, Settings, Status, TimerMode};
 use rahle_core::store::{self, Persisted};
 use rahle_core::timer::{Timer, TimerEvent};
 use tempfile::TempDir;
@@ -17,8 +17,8 @@ struct Desk {
     timer: Timer,
     watch: IdleWatch,
     log: StudyLog,
-    /// Stretches without input, in minutes.
-    absences: &'static [(Ms, Ms)],
+    /// Stretches without input.
+    absences: Vec<(Ms, Ms)>,
     now: Ms,
 }
 
@@ -29,7 +29,8 @@ fn open_log(dir: &TempDir) -> StudyLog {
 }
 
 impl Desk {
-    fn new(cfg: Settings, absences: &'static [(Ms, Ms)]) -> Self {
+    /// Starts focus at 0. The absences are in minutes.
+    fn new(cfg: Settings, absences: &[(Ms, Ms)]) -> Self {
         let mut timer = Timer::default();
         timer.start(0, &cfg);
         let dir = tempfile::tempdir().unwrap();
@@ -39,7 +40,7 @@ impl Desk {
             watch: IdleWatch::default(),
             log: open_log(&dir),
             dir,
-            absences,
+            absences: absences.iter().map(|(a, b)| (a * M, b * M)).collect(),
             now: 0,
         }
     }
@@ -64,8 +65,8 @@ impl Desk {
         let idle = self
             .absences
             .iter()
-            .find(|(from, to)| (from * M..to * M).contains(&self.now))
-            .map_or(0, |(from, _)| self.now - from * M);
+            .find(|(from, to)| (*from..*to).contains(&self.now))
+            .map_or(0, |(from, _)| self.now - from);
         let asked = self.watch.pending().len();
         self.watch.check(idle, 10 * M, self.now, self.focusing());
         self.watch.pending().len() > asked
@@ -88,33 +89,50 @@ impl Desk {
         self.record(events);
     }
 
-    fn was_not_working(&mut self) {
+    /// Returns what was taken out of the log.
+    fn was_not_working(&mut self) -> Vec<Away> {
         let away = self.watch.answer();
         if self.focusing() {
             self.pause();
         }
         self.timer.give_back(self.log.sessions(), &away);
         self.log.take_out(&away);
+        away
     }
 
-    /// Closes the app in an orderly way and opens it again at `minute`.
-    fn restart_at(&mut self, minute: Ms) {
+    /// Closes the app in an orderly way and opens it again.
+    fn restart(&mut self) {
         self.poll();
         self.watch.stop(self.now);
         self.pause();
-        self.log.write().unwrap();
+        self.reopen(None);
+    }
+
+    /// Goes on with the saved state, as after a crash when there is a sign of life.
+    fn reopen(&mut self, alive: Option<Ms>) {
         let state = Persisted {
             timer: self.timer.state().clone(),
             idle: self.watch.clone(),
             ..Persisted::default()
         };
-        store::save_state(self.dir.path(), &state).unwrap();
+        let state = serde_json::to_string(&state).unwrap();
 
-        self.now = minute * M;
-        let state = store::load_state(self.dir.path()).unwrap().state;
-        self.timer = Timer::restore(state.timer, None).0;
+        let state: Persisted = serde_json::from_str(&state).unwrap();
+        let (timer, cut_off) = Timer::restore(state.timer, alive);
+        self.timer = timer;
         self.watch = state.idle;
-        self.log = open_log(&self.dir);
+        if let Some(at) = alive {
+            self.watch.stop(at);
+        }
+        if let Some(stretch) = cut_off {
+            self.log.recover(stretch);
+        }
+    }
+
+    /// The log as the next start would read it.
+    fn log_on_disk(&mut self) -> StudyLog {
+        self.log.write().unwrap();
+        open_log(&self.dir)
     }
 
     fn logged(&self) -> Vec<(Ms, Ms)> {
@@ -253,7 +271,9 @@ fn a_flow_break_is_not_earned_by_being_away() {
 fn time_away_comes_back_after_a_restart() {
     let mut desk = Desk::new(Settings::default(), &[(8, 20)]);
     desk.run_to(19);
-    desk.restart_at(600);
+    desk.restart();
+    desk.log = desk.log_on_disk();
+    desk.now = 600 * M;
     assert_eq!(desk.logged(), [(0, 19)]);
     desk.was_not_working();
     assert_eq!(desk.logged(), [(0, 8)]);
@@ -281,4 +301,168 @@ fn a_night_with_the_lid_closed_is_asked_about() {
     assert!(desk.poll());
     desk.was_not_working();
     assert_eq!(desk.logged(), [(0, 30)]);
+}
+
+/// Repeats the same rolls for the same seed.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: Ms) -> Ms {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % sides as u64) as Ms
+    }
+}
+
+/// A desk where anything can happen, and what has to hold all the same.
+struct Chaos {
+    desk: Desk,
+    dice: Dice,
+    /// Every absence answered with "no".
+    taken_out: Vec<Away>,
+    /// Stretches begun in the open phase. Each can lose up to a second, because
+    /// one that short is not logged.
+    stretches: Ms,
+}
+
+impl Chaos {
+    fn run(seed: u64) -> Self {
+        let cfg = Settings {
+            auto_advance: seed.is_multiple_of(2),
+            focus_min: 50,
+            ..if seed.is_multiple_of(3) {
+                flow()
+            } else {
+                Settings::default()
+            }
+        };
+        let mut chaos = Self {
+            desk: Desk::new(cfg, &[]),
+            dice: Dice(seed),
+            taken_out: Vec::new(),
+            stretches: 1,
+        };
+        for _ in 0..250 {
+            chaos.step();
+        }
+        chaos
+    }
+
+    fn run_for(&mut self, ms: Ms) {
+        let end = self.desk.now + ms;
+        while self.desk.now < end {
+            self.desk.now = end.min(self.desk.now + POLL);
+            self.desk.poll();
+        }
+    }
+
+    fn step(&mut self) {
+        let phase = self.desk.timer.state().phase_started_at_ms;
+        match self.dice.roll(16) {
+            0..=2 => {
+                let longest = [2_000, 10 * M, 40 * M][self.dice.roll(3) as usize];
+                let ms = self.dice.roll(longest);
+                self.run_for(ms);
+            }
+            3..=5 => {
+                let ms = self.dice.roll(40 * M);
+                let now = self.desk.now;
+                self.desk.absences = vec![(now, now + ms)];
+                self.run_for(ms);
+            }
+            6 => {
+                let asleep = self.dice.roll(90 * M);
+                let nobody_there = self.dice.roll(2) * self.dice.roll(20 * M);
+                let now = self.desk.now;
+                self.desk.absences = vec![(now, now + asleep + nobody_there)];
+                self.desk.now += asleep;
+                // Something else can come before the next poll.
+                if self.dice.roll(3) == 0 {
+                    return;
+                }
+            }
+            7..=9 => {
+                let events = self.desk.timer.toggle(self.desk.now, &self.desk.cfg);
+                self.desk.record(events);
+                self.stretches += 1;
+            }
+            10 => {
+                let pick = Some(self.dice.roll(3) as Id);
+                let events = self.desk.timer.select(pick, self.desk.now);
+                self.desk.record(events);
+                self.stretches += 1;
+            }
+            11 => {
+                let events = self.desk.timer.skip(self.desk.now, &self.desk.cfg);
+                self.desk.record(events);
+            }
+            12..=13 => {
+                let away = self.desk.was_not_working();
+                self.taken_out.extend(away);
+            }
+            14 => {
+                self.desk.watch.answer();
+            }
+            _ => {
+                if self.dice.roll(2) == 0 {
+                    self.desk.restart();
+                } else {
+                    let alive = self.desk.now - self.dice.roll(M);
+                    self.desk.reopen(Some(alive));
+                }
+                self.desk.now += self.dice.roll(300 * M);
+            }
+        }
+        self.desk.poll();
+        if self.desk.timer.state().phase_started_at_ms != phase {
+            self.stretches = 1;
+        }
+        self.check();
+    }
+
+    fn check(&self) {
+        let (log, now) = (self.desk.log.sessions(), self.desk.now);
+        for s in log {
+            assert!(0 <= s.start_ms && s.start_ms < s.end_ms && s.end_ms <= now);
+            let away = |a: &Away| a.from_ms < s.end_ms && s.start_ms < a.to_ms;
+            assert!(!self.taken_out.iter().any(away), "{s:?} was taken out");
+        }
+        // In order and apart, so there is never more of it than time has passed.
+        for pair in log.windows(2) {
+            assert!(pair[0].end_ms <= pair[1].start_ms, "{pair:?}");
+        }
+
+        let s = self.desk.timer.state();
+        let (Phase::Focus, Some(since)) = (s.phase, s.phase_started_at_ms) else {
+            return;
+        };
+        let running = self.desk.timer.running_stretch(now);
+        let logged: Ms = log
+            .iter()
+            .filter(|s| s.start_ms >= since)
+            .chain(&running)
+            .map(|s| s.end_ms - s.start_ms)
+            .sum();
+        let worked = s.elapsed_ms + s.segment_started_at_ms.map_or(0, |at| now - at);
+        let unlogged = 0..1_000 * self.stretches;
+        assert!(unlogged.contains(&(worked - logged)), "{worked} {logged}");
+        if s.mode == TimerMode::Pomodoro {
+            let left = s.remaining_ms.or(s.ends_at_ms.map(|at| at - now)).unwrap();
+            assert_eq!(left + worked, Ms::from(self.desk.cfg.focus_min) * M);
+        }
+    }
+}
+
+#[test]
+fn the_log_and_the_clock_agree_whatever_happens() {
+    for seed in 1..=60 {
+        Chaos::run(seed);
+    }
+}
+
+#[test]
+fn an_eventful_log_is_read_as_it_was_kept() {
+    let mut desk = Chaos::run(1).desk;
+    assert_eq!(desk.log_on_disk().sessions(), desk.log.sessions());
 }
