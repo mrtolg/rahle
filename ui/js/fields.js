@@ -1,10 +1,12 @@
 import { api } from './api.js';
 import { h } from './dom.js';
+import { levelText } from './level.js';
 import { state } from './state.js';
 
 // Fields that pick one of a few options with buttons instead of a menu.
 const CHOICE_CLASS = { swatch: 'swatches', segmented: 'segmented', list: 'choices' };
 
+const sayLevel = (el) => el.setAttribute('aria-valuetext', levelText(Number(el.value)));
 const read = (field, settings) => (field.read ? field.read(settings) : settings[field.key]);
 
 function commit(field, value) {
@@ -49,6 +51,7 @@ function control(field, id, resync) {
   }
   if (field.type === 'range') {
     const el = h('input', { ...common, type: 'range', min: 0, max: 1, step: 0.05 });
+    el.addEventListener('input', () => sayLevel(el));
     el.addEventListener('change', () => commit(field, Number(el.value)));
     return el;
   }
@@ -77,6 +80,7 @@ export function buildField(field, prefix) {
       for (const option of el.children) option.setAttribute('aria-checked', String(option.dataset.value === value));
     } else if (el.type === 'checkbox') el.checked = value;
     else el.value = value;
+    if (field.type === 'range') sayLevel(el);
   };
   const el = control(field, `${prefix}-${field.key}`, () => sync(state.snap.settings, true));
 
