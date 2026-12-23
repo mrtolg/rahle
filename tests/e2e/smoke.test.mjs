@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { exePath, launch, removeDir, scratchDir } from './app.mjs';
+import { exePath, launch, launchAgain, removeDir, scratchDir } from './app.mjs';
 
 test('the app from first run to restart', { skip: process.platform !== 'win32' && 'needs WebView2', timeout: 180_000 }, async (t) => {
   const options = { exe: exePath(), dataDir: scratchDir('data'), profileDir: scratchDir('profile') };
@@ -50,9 +50,12 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     await app.click('#btn-main');
     await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
     assert.equal(await app.page(`return document.documentElement.dataset.lists;`), 'off', 'lists step aside during focus');
+    // Stretches under a second are not logged.
+    await app.page(`await new Promise((r) => setTimeout(r, 1200));`);
     await app.click('#btn-main');
     await app.until(`return document.documentElement.dataset.status === 'paused';`, 'the timer to pause');
     assert.equal(await status(), 'paused');
+    assert.equal((await app.snapshot()).today.spans.length, 1, 'a pause logs the stretch before it');
     await app.click('#btn-reset');
     await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
     assert.equal(await status(), 'idle');
@@ -72,15 +75,17 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
   });
 
-  await t.test('the idle question goes away with the session it asks about', async () => {
+  await t.test('the idle question names the absence and stays until it is answered', async () => {
     const asked = `return !document.querySelector('#idle-prompt').hidden;`;
-    await app.click('#btn-main');
-    await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
-    await app.page(`await window.__TAURI__.event.emit('idle-prompt');`);
+    // A real absence would take ten minutes, so the page is handed a snapshot that holds one.
+    await app.page(`
+      const snap = await window.__TAURI__.core.invoke('get_snapshot');
+      const at = (h, m) => new Date().setHours(h, m, 0, 0);
+      await window.__TAURI__.event.emit('snapshot', { ...snap, away: [{ from_ms: at(10, 18), to_ms: at(10, 31) }] });`);
     await app.until(asked, 'the question');
-    await app.click('#btn-reset');
-    await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
-    assert.equal(await app.page(asked), false);
+    assert.match(await app.page(`return document.querySelector('#idle-text').textContent;`), /10:18 ile 10:31 arasında/);
+    await app.click('#idle-yes');
+    await app.until(`return document.querySelector('#idle-prompt').hidden;`, 'the question to close');
   });
 
   await t.test('a sound is picked from the panel, decodes, and the arrow keys change its level', async () => {
@@ -100,7 +105,7 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     await app.until(`return Math.abs((await window.__TAURI__.core.invoke('get_snapshot')).settings.volume - ${volume} - 0.05) < 0.001;`, 'the new level to be saved');
     await app.click('#btn-sound');
     await app.click('.snd-tile[data-value="off"]');
-    await app.until(`return document.querySelector('#snd-name').textContent === 'Ses kapalı';`, 'the sound to stop');
+    await app.until(`return document.querySelector('#snd-name').textContent === 'Ortam sesi kapalı';`, 'the sound to stop');
     await app.press('Escape', 27);
   });
 
@@ -128,6 +133,25 @@ test('the app from first run to restart', { skip: process.platform !== 'win32' &
     assert.match(await app.page(`return document.querySelector('#day-entries li').textContent;`), /^\d\d:\d\d–\d\d:\d\dTürev alıştırmalarıMatematik/);
     assert.equal(await app.page(`return document.querySelectorAll('.wk-col').length;`), 7);
     await app.press('Escape', 27);
+  });
+
+  await t.test('a second copy hands over to the first and leaves', async () => {
+    assert.equal(await launchAgain(options), 0);
+    assert.equal((await app.snapshot()).tasks.length, 1, 'the first copy goes on');
+  });
+
+  await t.test('closing the window during a session logs it', async () => {
+    const before = (await app.snapshot()).today.spans.length;
+    await app.click('#btn-main');
+    await app.until(`return document.documentElement.dataset.status === 'running';`, 'the timer to run');
+    await app.page(`await new Promise((r) => setTimeout(r, 1500));`);
+    assert.equal(await app.quit(), 0);
+    app = await launch(options);
+    const after = await app.snapshot();
+    assert.equal(after.today.spans.length, before + 1);
+    assert.equal(after.timer.status, 'paused', 'the rest of the session is still there');
+    await app.click('#btn-reset');
+    await app.until(`return document.documentElement.dataset.status === 'idle';`, 'the timer to reset');
   });
 
   await t.test('tasks and settings survive a restart', async () => {

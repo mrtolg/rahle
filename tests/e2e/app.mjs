@@ -152,13 +152,33 @@ export async function launch({ exe, dataDir, profileDir }) {
   await until(`return performance.getEntriesByType('paint').some((p) => p.name === 'first-contentful-paint');`, 'the first paint');
   await page(`await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));`);
 
+  const gone = new Promise((resolve) => child.once('exit', resolve));
+
   return {
     page, until, move, click, type, press, pressEnter, snapshot, screenshot,
+    /** Ends the process on the spot, as a crash would. */
     async close() {
       socket.close();
-      const gone = new Promise((resolve) => child.once('exit', resolve));
       stop();
       await gone;
     },
+    /** Closes the window as its close button does, and returns the exit code. */
+    async quit() {
+      socket.close();
+      execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${child.pid}).CloseMainWindow()`]);
+      const code = await Promise.race([gone, sleep(15_000).then(() => 'still running')]);
+      stop();
+      return code;
+    },
   };
+}
+
+/** Starts the app a second time on the same data folder and returns its exit code. */
+export function launchAgain({ exe, dataDir, profileDir }) {
+  const child = spawn(exe, [], {
+    stdio: 'ignore',
+    env: { ...process.env, RAHLE_DATA_DIR: dataDir, WEBVIEW2_USER_DATA_FOLDER: profileDir },
+  });
+  const gone = new Promise((resolve) => child.once('exit', resolve));
+  return Promise.race([gone, sleep(15_000).then(() => { child.kill(); return 'still running'; })]);
 }

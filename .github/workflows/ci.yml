@@ -48,3 +48,5 @@ jobs:
           node-version: 22
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build -p rahle
+      # Renaming and locking files work differently here than on Linux.
+      - run: cargo test -p rahle-core
