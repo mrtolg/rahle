@@ -7,7 +7,7 @@ import { createBreakCounter, heroShowsTimer, readTimer } from './timing.js';
 
 const WORDS = { focus: 'odak', short_break: 'mola', long_break: 'uzun mola' };
 const STATUS_WORDS = { running: 'başladı', paused: 'duraklatıldı', idle: 'hazır' };
-const MAX_DOTS = 8;
+const MAX_DOTS = 12;
 
 const el = {
   word: $('#ph-word'), time: $('#ph-time'), tail: $('#ph-tail'), cycle: $('#cycle'), task: $('#task-now'), sr: $('#sr-phase'),
