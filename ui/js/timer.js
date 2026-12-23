@@ -41,10 +41,7 @@ function renderCycle({ timer: t, settings }) {
     h('li', { class: i < done ? 'done' : i === current ? 'now' : '' })));
 }
 
-function taskTitle({ timer: t, tasks }) {
-  const id = t.status === 'idle' ? state.selectedTaskId : t.task_id;
-  return tasks.find((x) => x.id === id)?.title ?? '';
-}
+const taskTitle = ({ timer, tasks }) => tasks.find((x) => x.id === timer.task_id)?.title ?? '';
 
 function breakRemark({ timer, remarks }) {
   const remark = pickRemark(remarks, timer.cycle);
@@ -94,7 +91,7 @@ export function togglePrimary() {
   const { timer } = state.snap;
   if (timer.status === 'running') api.pause();
   else if (timer.status === 'paused') api.resume();
-  else api.start(timer.phase === 'focus' ? state.selectedTaskId : null);
+  else api.start();
 }
 
 export function initTimer() {

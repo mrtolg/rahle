@@ -216,7 +216,7 @@ function onPhaseEnded() {
 
 async function boot() {
   initTimer();
-  initTasks(() => { renderTasks(state.snap); renderTimer(state.snap, Date.now()); });
+  initTasks();
   initDeadlines();
   initNotes();
   initSettings();

@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { $, h, icon, keepFocus } from './dom.js';
 import { durationText, parseTaskInput } from './format.js';
+import { moreRow } from './more.js';
 import { state } from './state.js';
 import { offerUndo } from './toast.js';
 
@@ -10,9 +11,9 @@ const form = $('#task-form');
 const input = $('#task-input');
 const addButton = $('#btn-task-add');
 const spentHead = $('#task-spent-head');
-let onSelect = () => {};
+let expanded = false;
 
-function row(task, selected, spentMs) {
+function row(task, selected, pickTitle, spentMs) {
   return h('li', { 'data-id': task.id, class: `${task.done ? 'done' : ''} ${selected ? 'selected' : ''}` },
     h('button', {
       class: 'check', type: 'button', 'data-act': 'toggle', 'data-key': `t${task.id}-toggle`,
@@ -20,7 +21,7 @@ function row(task, selected, spentMs) {
     }, icon('check')),
     h('button', {
       class: 'pick', type: 'button', 'data-act': 'pick', 'data-key': `t${task.id}-pick`,
-      'aria-pressed': String(selected), title: selected ? 'Seçimi kaldır' : 'Seansı bu görevle başlat',
+      'aria-pressed': String(selected), title: selected ? 'Seçimi kaldır' : pickTitle,
     }, h('span', { class: 'title', text: task.title })),
     task.subject ? h('span', { class: 'tag', text: task.subject }) : h('span'),
     h('span', { class: 'spent num', text: spentMs >= 60000 ? durationText(spentMs) : '' }),
@@ -31,13 +32,15 @@ function row(task, selected, spentMs) {
   );
 }
 
-export function renderTasks({ tasks, today }) {
-  if (!tasks.some((t) => t.id === state.selectedTaskId)) state.selectedTaskId = null;
+export function renderTasks({ tasks, timer, today }) {
   const spent = new Map((today.by_task ?? []).map((t) => [t.task_id, t.focus_ms]));
   spentHead.hidden = ![...spent.values()].some((ms) => ms >= 60000);
+  const working = timer.phase === 'focus' && timer.status !== 'idle';
+  const pickTitle = working ? 'Seansa bu görevle devam et' : 'Sıradaki seans için seç';
   keepFocus(list, () => {
-    const rows = tasks.slice(0, MAX_VISIBLE).map((t) => row(t, t.id === state.selectedTaskId, spent.get(t.id) ?? 0));
-    if (tasks.length > MAX_VISIBLE) rows.push(h('li', { class: 'more', text: `${tasks.length - MAX_VISIBLE} görev daha var` }));
+    const shown = expanded ? tasks : tasks.slice(0, MAX_VISIBLE);
+    const rows = shown.map((t) => row(t, t.id === timer.task_id, pickTitle, spent.get(t.id) ?? 0));
+    if (tasks.length > MAX_VISIBLE) rows.push(moreRow(tasks.length - MAX_VISIBLE, 'görev', expanded));
     list.replaceChildren(...rows);
   });
 }
@@ -57,23 +60,26 @@ export function closeTaskForm() {
 }
 
 function remove(id) {
-  const task = state.snap.tasks.find((t) => t.id === id);
+  const { tasks } = state.snap;
+  const index = tasks.findIndex((t) => t.id === id);
   api.taskRemove(id);
-  if (task) offerUndo('Görev silindi', () => api.taskAdd(task.title, task.subject));
+  if (index >= 0) offerUndo('Görev silindi', () => api.taskRestore(tasks[index], index));
 }
 
-export function initTasks(selectCallback) {
-  onSelect = selectCallback;
+export function initTasks() {
   addButton.addEventListener('click', openTaskForm);
   list.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
+    // Focus left on a clicked button would take the next Space, which is meant for the timer.
+    if (e.detail) btn.blur();
     const id = Number(btn.closest('li').dataset.id);
     if (btn.dataset.act === 'toggle') api.taskToggle(id);
     else if (btn.dataset.act === 'remove') remove(id);
+    else if (btn.dataset.act === 'pick') api.taskSelect(id === state.snap.timer.task_id ? null : id);
     else {
-      state.selectedTaskId = state.selectedTaskId === id ? null : id;
-      onSelect();
+      expanded = !expanded;
+      renderTasks(state.snap);
     }
   });
   form.addEventListener('submit', (e) => {

@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { createDatePicker } from './datepicker.js';
 import { $, h, icon, keepFocus, toggleForm } from './dom.js';
 import { countdownText, durationText, parseHours } from './format.js';
+import { moreRow } from './more.js';
 import { state } from './state.js';
 import { offerUndo } from './toast.js';
 
@@ -15,6 +16,7 @@ const addButton = $('#btn-dl-add');
 
 const SOON_MS = 48 * 3600e3;
 const SVG = 'http://www.w3.org/2000/svg';
+let expanded = false;
 
 function clockGlyph() {
   const svg = document.createElementNS(SVG, 'svg');
@@ -45,9 +47,10 @@ function paceView(pace) {
 }
 
 export function renderDeadlines({ deadlines, pace }, now) {
-  const upcoming = deadlines.filter((d) => d.at_ms > now).sort((a, b) => a.at_ms - b.at_ms).slice(0, MAX_VISIBLE);
+  const upcoming = deadlines.filter((d) => d.at_ms > now).sort((a, b) => a.at_ms - b.at_ms);
+  const shown = expanded ? upcoming : upcoming.slice(0, MAX_VISIBLE);
   keepFocus(list, () => {
-    const rows = upcoming.map((d) => {
+    const rows = shown.map((d) => {
       const meter = paceView(pace.find((p) => p.deadline_id === d.id));
       const soon = d.at_ms - now < SOON_MS;
       return h('li', { 'data-id': d.id },
@@ -55,11 +58,12 @@ export function renderDeadlines({ deadlines, pace }, now) {
         h('span', { class: soon ? 'when num soon' : 'when num', title: new Date(d.at_ms).toLocaleString('tr-TR') },
           soon ? clockGlyph() : null, countdownText(d.at_ms - now)),
         h('button', {
-          class: 'icon remove', type: 'button', 'data-key': `d${d.id}-remove`, 'aria-label': `${d.title}: sil`,
+          class: 'icon remove', type: 'button', 'data-act': 'remove', 'data-key': `d${d.id}-remove`, 'aria-label': `${d.title}: sil`,
         }, icon('close')),
         meter,
       );
     });
+    if (upcoming.length > MAX_VISIBLE) rows.push(moreRow(upcoming.length - MAX_VISIBLE, 'sınav', expanded));
     list.replaceChildren(...rows);
   });
 }
@@ -82,19 +86,25 @@ export const closeDeadlineForm = () => {
 export function initDeadlines() {
   addButton.addEventListener('click', openDeadlineForm);
   list.addEventListener('click', (e) => {
-    const btn = e.target.closest('button.remove');
+    const btn = e.target.closest('button[data-act]');
     if (!btn) return;
+    if (btn.dataset.act === 'more') {
+      if (e.detail) btn.blur();
+      expanded = !expanded;
+      renderDeadlines(state.snap, Date.now());
+      return;
+    }
     const id = Number(btn.closest('li').dataset.id);
     const deadline = state.snap.deadlines.find((d) => d.id === id);
     api.deadlineRemove(id);
-    if (deadline) offerUndo('Sınav silindi', () => api.deadlineAdd(deadline.title, deadline.at_ms, deadline.target_hours));
+    if (deadline) offerUndo('Sınav silindi', () => api.deadlineRestore(deadline));
   });
   hours.addEventListener('input', () => hours.setCustomValidity(''));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const target = parseHours(hours.value);
     if (Number.isNaN(target)) {
-      hours.setCustomValidity('Saat olarak bir sayı yaz, örneğin 12 ya da 1,5');
+      hours.setCustomValidity('Toplam çalışma süresini saat olarak yaz, örneğin 12 ya da 1,5');
       hours.reportValidity();
       return;
     }

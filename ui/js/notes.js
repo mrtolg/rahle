@@ -12,7 +12,9 @@ const input = $('#note-input');
 export function renderNotes({ notes, timer }) {
   const working = timer.phase === 'focus' && timer.status !== 'idle';
   section.hidden = working || notes.length === 0;
-  list.replaceChildren(...notes.slice(-MAX_VISIBLE).map((n) => h('li', { text: n.text })));
+  const rows = notes.slice(-MAX_VISIBLE).map((n) => h('li', { text: n.text }));
+  if (notes.length > MAX_VISIBLE) rows.push(h('li', { class: 'more', text: `${notes.length - MAX_VISIBLE} not daha` }));
+  list.replaceChildren(...rows);
 }
 
 export function openNoteForm() {

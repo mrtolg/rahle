@@ -99,6 +99,7 @@ export function createMock() {
       week: { days_ms, total_ms: days_ms.reduce((a, b) => a + b, 0), streak_days },
       pace,
       remarks: s.settings.remarks ? REMARKS : [],
+      away: [],
       now_ms: now,
       utc_offset_min: -new Date(now).getTimezoneOffset(),
     };
@@ -137,13 +138,12 @@ export function createMock() {
     if (end - start > 1000) s.sessions.push({ start_ms: start, end_ms: end, task_id: task?.id ?? null, task: task?.title ?? null, subject: task?.subject ?? null });
   }
 
-  function begin(taskId) {
+  function begin() {
     const t = s.timer;
     const now = Date.now();
     if (t.status === 'idle') {
       t.mode = t.phase === 'focus' && s.settings.timer_mode === 'flow' ? 'flow' : 'pomodoro';
       t.elapsed_ms = 0;
-      if (t.phase === 'focus') t.task_id = taskId ?? null;
       t.remaining_ms = t.mode === 'flow' ? null : t.remaining_ms ?? phaseMs(t.phase);
     }
     t.status = 'running';
@@ -151,7 +151,7 @@ export function createMock() {
     if (t.mode === 'pomodoro') {
       t.ends_at_ms = now + t.remaining_ms;
       t.remaining_ms = null;
-      timeout = setTimeout(() => { finish(); emit('snapshot', snapshot()); }, t.ends_at_ms - now);
+      timeout = setTimeout(() => { finish(); commit(); }, t.ends_at_ms - now);
     }
   }
 
@@ -183,20 +183,33 @@ export function createMock() {
       remaining_ms: next === 'focus' ? null : flowMs ? Math.round(flowMs / 5) : phaseMs(next),
     });
     emit('phase-ended', { finished, next });
-    if (s.settings.auto_advance) begin(null);
+    if (s.settings.auto_advance) begin();
+  }
+
+  function commit() {
+    const t = s.timer;
+    const focusing = t.phase === 'focus' && t.status !== 'idle';
+    if (!focusing && !s.tasks.some((x) => x.id === t.task_id)) t.task_id = null;
+    emit('snapshot', snapshot());
   }
 
   const commands = {
     get_snapshot: () => snapshot(),
     get_history: ({ weeksBack }) => history(weeksBack),
-    timer_start: ({ taskId }) => begin(taskId),
+    timer_start: () => begin(),
     timer_pause: () => halt(),
-    timer_resume: () => begin(null),
+    timer_resume: () => begin(),
     timer_skip: () => finish(),
     timer_reset: () => {
       if (s.timer.status === 'running') halt();
       clearTimeout(timeout);
-      s.timer = freshTimer();
+      s.timer = { ...freshTimer(), task_id: s.timer.task_id };
+    },
+    task_select: ({ id }) => {
+      const focusing = s.timer.phase === 'focus' && s.timer.status === 'running';
+      if (focusing) halt();
+      s.timer.task_id = id;
+      if (focusing) begin();
     },
     task_add: ({ title, subject }) => { s.tasks.push({ id: seq++, title, subject, done: false, done_at_ms: null }); },
     task_toggle: ({ id }) => {
@@ -204,6 +217,9 @@ export function createMock() {
       if (t) { t.done = !t.done; t.done_at_ms = t.done ? Date.now() : null; }
     },
     task_remove: ({ id }) => { s.tasks = s.tasks.filter((x) => x.id !== id); },
+    task_restore: ({ task, index }) => {
+      if (!s.tasks.some((x) => x.id === task.id)) s.tasks.splice(index, 0, task);
+    },
     task_move: ({ id, index }) => {
       const from = s.tasks.findIndex((x) => x.id === id);
       if (from >= 0) s.tasks.splice(index, 0, ...s.tasks.splice(from, 1));
@@ -212,6 +228,9 @@ export function createMock() {
       s.deadlines.push({ id: seq++, title, at_ms: atMs, target_hours: targetHours, created_at_ms: Date.now() });
     },
     deadline_remove: ({ id }) => { s.deadlines = s.deadlines.filter((x) => x.id !== id); },
+    deadline_restore: ({ deadline }) => {
+      if (!s.deadlines.some((x) => x.id === deadline.id)) s.deadlines.push(deadline);
+    },
     note_add: ({ text }) => { s.notes.push({ id: seq++, text, at_ms: Date.now() }); },
     notes_clear: () => { s.notes = []; },
     settings_update: ({ settings }) => { Object.assign(s.settings, settings); },
@@ -231,7 +250,7 @@ export function createMock() {
       const fn = commands[cmd];
       if (!fn) throw new Error(`unknown command ${cmd}`);
       const result = fn(args);
-      if (!cmd.startsWith('get_')) emit('snapshot', snapshot());
+      if (!cmd.startsWith('get_')) commit();
       return result;
     },
     listen(name, cb) {
