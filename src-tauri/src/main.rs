@@ -4,17 +4,36 @@ mod app;
 mod commands;
 mod idle;
 mod tray;
+mod wake;
 mod window;
 
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use rahle_core::store;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use app::{mutate, notify, spawn_scheduler, Core, Shared};
 use window::Geometry;
+
+/// Returns only in the first copy of Rahle on this data folder. Any other hands
+/// over to it and exits.
+fn be_the_only_copy(app: &AppHandle, dir: &Path) {
+    match store::claim(dir) {
+        // The claim goes with the process.
+        Ok(Some(claim)) => std::mem::forget(claim),
+        Ok(None) => {
+            wake::signal(dir);
+            std::process::exit(0);
+        }
+        Err(e) => eprintln!("could not claim the data folder: {e}"),
+    }
+    let app = app.clone();
+    wake::listen(dir, move || tray::show_window(&app));
+}
 
 /// Leaves without touching the files: a start with an empty state would overwrite them.
 fn give_up(app: &AppHandle, error: &std::io::Error) -> ! {
@@ -84,6 +103,7 @@ fn main() {
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&dir)?;
+            be_the_only_copy(app.handle(), &dir);
             let core =
                 Core::load(app.handle(), dir.clone()).unwrap_or_else(|e| give_up(app.handle(), &e));
             let mode = core.data.settings.window_mode;

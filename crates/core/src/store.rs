@@ -1,4 +1,4 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -15,6 +15,7 @@ const SESSIONS_FILE: &str = "sessions.jsonl";
 const AWAY_FILE: &str = "away.jsonl";
 const DONE_FILE: &str = "done.jsonl";
 const ALIVE_FILE: &str = "alive";
+const LOCK_FILE: &str = "lock";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -54,6 +55,18 @@ pub struct Loaded {
     pub state: Persisted,
     /// Set when state.json existed but could not be parsed; holds the backup file's path.
     pub recovered_from: Option<PathBuf>,
+}
+
+/// Claims the folder for one copy of the app: each copy saves its whole state, so
+/// two would overwrite each other. None when another copy has it. The claim lasts
+/// as long as the file is open.
+pub fn claim(dir: &Path) -> io::Result<Option<File>> {
+    let file = File::create(dir.join(LOCK_FILE))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
 }
 
 /// Only a missing file counts as a first start. One that is there but can't be
@@ -211,6 +224,19 @@ mod tests {
         assert_eq!(p.fresh_id(), 1);
         assert_eq!(p.fresh_id(), 2);
         assert_eq!(p.next_id, 3);
+    }
+
+    #[test]
+    fn a_folder_is_claimed_once_at_a_time() {
+        let dir = tempdir().unwrap();
+        let other = tempdir().unwrap();
+        let claimed = claim(dir.path()).unwrap();
+        assert!(claimed.is_some());
+        assert!(claim(dir.path()).unwrap().is_none());
+        assert!(claim(other.path()).unwrap().is_some());
+        drop(claimed);
+        assert!(claim(dir.path()).unwrap().is_some());
+        assert!(claim(&dir.path().join("nope")).is_err());
     }
 
     #[test]
