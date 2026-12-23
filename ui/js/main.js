@@ -58,11 +58,11 @@ function showLists(visible = true) {
 
 // In quiet focus, using the pointer, pressing Tab or changing the volume brings the rest back for a moment.
 let peekTimer = 0;
-function peek() {
+function peek(ms = 2500) {
   if (root.dataset.quiet !== 'on') return;
   root.classList.add('peek');
   clearTimeout(peekTimer);
-  peekTimer = setTimeout(() => root.classList.remove('peek'), 2500);
+  peekTimer = setTimeout(() => root.classList.remove('peek'), ms);
 }
 
 function toggleQuiet() {
@@ -177,7 +177,8 @@ function onKey(e) {
     }
     return;
   }
-  if (e.key === 'Tab') peek();
+  // A control loses the focus when it hides, so the keyboard gets more time to use it.
+  if (e.key === 'Tab') peek(10000);
   if (e.defaultPrevented || typing(e.target) || sheetOpen() || !idlePrompt.hidden) return;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -242,7 +243,7 @@ async function boot() {
     for (const key of document.querySelectorAll('kbd')) key.textContent = keyLabel(key.textContent, true);
   }
   document.addEventListener('keydown', onKey);
-  for (const type of ['pointermove', 'click', 'wheel']) document.addEventListener(type, peek, { passive: true });
+  for (const type of ['pointermove', 'click', 'wheel']) document.addEventListener(type, () => peek(), { passive: true });
   $('.lower').addEventListener('focusout', () => setTimeout(applyLists));
   // The webview's own menu (Back, Reload, Inspect) has no place in the app.
   document.addEventListener('contextmenu', (e) => e.preventDefault());
