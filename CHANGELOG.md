@@ -7,13 +7,15 @@
 - Only the clock stays on screen while a focus session runs (H). On by default
 - Study log (I): every session with its time, task and subject, finished tasks, and earlier weeks
 - Remarks on the log, shown there and one at a time during breaks
-- The question after a long absence names the time you were away and waits for an answer, also after the session has ended. "No" takes only that time out of the log; what you did before and after it stays. Time the computer slept counts as an absence too
+- The question after a long absence names the time you were away and waits for an answer, also after the session has ended. "No" takes only that time out of the log and gives it back to the countdown; what you did before and after it stays. Time the computer slept counts as an absence too, and a question left open is asked again after a restart
 - Picking another task during a session starts a new entry for it, and a reset keeps the picked task
 - Undoing a removal brings back the same task or exam, with its place and its hours
 - Long task and exam lists open in full with a click
 - Study is no longer lost when the app crashes or the power goes: at most the last minute is
 - Opening Rahle a second time brings the running window forward instead of starting a second copy that overwrites the first one's data
-- A damaged or locked data file is never replaced by an empty one without a word
+- A damaged or locked data file is never replaced by an empty one without a word, and what could not be saved is tried again
+- A plan changed between two phases applies to the next one
+- Setting the computer's clock back no longer stretches the running phase
 - The window opens where it can be seen when the monitor it was on is gone
 - İngilizce and ingilizce are one subject
 - Exam remarks compare whole days only, and stay quiet when they have nothing to go on
