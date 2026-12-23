@@ -357,8 +357,9 @@ pub fn spawn_scheduler(app: AppHandle) {
         loop {
             let now = now_ms();
             let Core { timer, data, .. } = &mut *core;
+            let before = timer.state().clone();
             let events = timer.tick(now, &data.settings);
-            let mut dirty = !events.is_empty();
+            let mut dirty = *timer.state() != before;
             core.apply(&app, events);
             dirty |= core.day_changed(now);
             dirty |= core.check_idle(now);

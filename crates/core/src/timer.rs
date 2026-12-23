@@ -15,6 +15,8 @@ pub enum TimerEvent {
 #[derive(Clone, Debug, Default)]
 pub struct Timer {
     state: TimerState,
+    /// The time it was last given.
+    clock: Ms,
 }
 
 fn minutes(m: u32) -> Ms {
@@ -39,7 +41,7 @@ impl Timer {
     /// off: the phase is over, and the stretch up to the last sign of life at
     /// `alive` comes back to be logged.
     pub fn restore(state: TimerState, alive: Option<Ms>) -> (Self, Option<Session>) {
-        let mut timer = Self { state };
+        let mut timer = Self { state, clock: 0 };
         if timer.state.status == Status::Idle {
             // Version 0.1.1 saved the length of a waiting phase, which would hide a change to it.
             timer.state.remaining_ms = None;
@@ -60,7 +62,23 @@ impl Timer {
         &self.state
     }
 
+    /// Moves the phase along when the clock was set back, or it would last longer
+    /// by the difference. Every method that is given the time does this first.
+    fn follow_clock(&mut self, now: Ms) {
+        let back = (self.clock - now).max(0);
+        self.clock = now;
+        let s = &mut self.state;
+        for at in [
+            &mut s.phase_started_at_ms,
+            &mut s.segment_started_at_ms,
+            &mut s.ends_at_ms,
+        ] {
+            *at = at.map(|at| at - back);
+        }
+    }
+
     pub fn start(&mut self, now: Ms, cfg: &Settings) {
+        self.follow_clock(now);
         if self.state.status == Status::Idle {
             self.begin(now, cfg);
         }
@@ -69,6 +87,7 @@ impl Timer {
     /// Picks the task that focus time goes to. While focus runs, the stretch so
     /// far is logged under the old one.
     pub fn select(&mut self, task_id: Option<Id>, now: Ms) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         if task_id == self.state.task_id {
             return Vec::new();
         }
@@ -95,6 +114,7 @@ impl Timer {
     }
 
     pub fn pause(&mut self, now: Ms) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         if self.state.status != Status::Running {
             return Vec::new();
         }
@@ -122,6 +142,8 @@ impl Timer {
             .cloned()
             .collect();
         let lost = total_ms(&logged) - total_ms(&without(logged, away));
+        // After the clock was set back, an earlier phase can pass for this one.
+        let lost = lost.min(s.elapsed_ms);
         s.elapsed_ms -= lost;
         if let Some(left) = &mut s.remaining_ms {
             *left += lost;
@@ -141,6 +163,7 @@ impl Timer {
     }
 
     pub fn resume(&mut self, now: Ms) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         if self.state.status != Status::Paused {
             return Vec::new();
         }
@@ -153,6 +176,7 @@ impl Timer {
     }
 
     pub fn skip(&mut self, now: Ms, cfg: &Settings) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         let mut events = self.record_stretch(now);
         let finished = self.state.phase;
         let mut break_len = None;
@@ -194,6 +218,7 @@ impl Timer {
     }
 
     pub fn reset(&mut self, now: Ms) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         let events = self.record_stretch(now);
         self.state = TimerState {
             task_id: self.state.task_id,
@@ -203,6 +228,7 @@ impl Timer {
     }
 
     pub fn tick(&mut self, now: Ms, cfg: &Settings) -> Vec<TimerEvent> {
+        self.follow_clock(now);
         let end = match (self.state.status, self.state.ends_at_ms) {
             (Status::Running, Some(end)) if end <= now => end,
             _ => return Vec::new(),
@@ -968,6 +994,63 @@ mod tests {
         t.reset(56 * M);
         t.give_back(&log, &[away(0, 60)]);
         assert_eq!(t.state(), &TimerState::default());
+    }
+
+    #[test]
+    fn a_clock_set_back_leaves_the_phase_its_length() {
+        for back in [5 * M, 180 * M] {
+            let mut t = Timer::default();
+            t.start(600 * M, &cfg());
+            t.tick(610 * M, &cfg());
+            assert!(t.tick(610 * M - back, &cfg()).is_empty());
+            let s = t.state();
+            assert_eq!(s.phase_started_at_ms, Some(600 * M - back));
+            assert_eq!(s.segment_started_at_ms, Some(600 * M - back));
+            assert_eq!(s.ends_at_ms, Some(625 * M - back));
+            let ev = t.tick(625 * M - back, &cfg());
+            assert_eq!(spans(&ev), [(600 * M - back, 625 * M - back)]);
+        }
+    }
+
+    #[test]
+    fn a_clock_set_back_is_noticed_whatever_comes_first() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(600 * M, &c);
+        t.tick(610 * M, &c);
+        let worked = [(490 * M, 500 * M)];
+        assert_eq!(spans(&t.clone().select(Some(1), 500 * M)), worked);
+        assert_eq!(spans(&t.clone().skip(500 * M, &c)), worked);
+        assert_eq!(spans(&t.clone().reset(500 * M)), worked);
+        let mut paused = t.clone();
+        assert_eq!(spans(&paused.pause(500 * M)), worked);
+        assert_eq!(paused.state().remaining_ms, Some(15 * M));
+
+        // A stretch that begins after it stays where it is.
+        t.pause(610 * M);
+        t.resume(500 * M);
+        t.tick(500 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(515 * M));
+        t.reset(510 * M);
+        t.start(400 * M, &c);
+        t.tick(400 * M, &c);
+        assert_eq!(t.state().ends_at_ms, Some(425 * M));
+    }
+
+    #[test]
+    fn no_more_is_given_back_than_the_phase_has_worked() {
+        let c = cfg();
+        let mut t = Timer::default();
+        t.start(600 * M, &c);
+        let mut log = t.skip(620 * M, &c);
+        t.skip(625 * M, &c);
+        // With the clock back, the phase before seems to lie after the start of this one.
+        t.tick(500 * M, &c);
+        log.extend(t.pause(504 * M));
+        let log: Vec<Session> = sessions(&log).into_iter().cloned().collect();
+        t.give_back(&log, &[away(605, 620)]);
+        assert_eq!(t.state().elapsed_ms, 0);
+        assert_eq!(t.state().remaining_ms, Some(25 * M));
     }
 
     #[test]
