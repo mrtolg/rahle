@@ -213,11 +213,14 @@ pub fn save_alive(dir: &Path, now: Ms) -> io::Result<()> {
 }
 
 /// Reads the mark and removes it, so that one crash is not made good twice.
-pub fn take_alive(dir: &Path) -> Option<Ms> {
+pub fn take_alive(dir: &Path) -> io::Result<Option<Ms>> {
     let path = dir.join(ALIVE_FILE);
-    let mark = fs::read_to_string(&path).ok()?;
+    let mark = match fs::read(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        read => read?,
+    };
     let _ = fs::remove_file(path);
-    mark.parse().ok()
+    Ok(serde_json::from_slice(&mark).ok())
 }
 
 fn append_line<T: Serialize>(dir: &Path, file: &str, value: &T) -> io::Result<()> {
@@ -685,13 +688,28 @@ mod tests {
     #[test]
     fn the_sign_of_life_is_read_once() {
         let dir = tempdir().unwrap();
-        assert_eq!(take_alive(dir.path()), None);
+        assert_eq!(take_alive(dir.path()).unwrap(), None);
         save_alive(dir.path(), 1_000).unwrap();
         save_alive(dir.path(), 61_000).unwrap();
-        assert_eq!(take_alive(dir.path()), Some(61_000));
-        assert_eq!(take_alive(dir.path()), None);
-        fs::write(dir.path().join("alive"), "").unwrap();
-        assert_eq!(take_alive(dir.path()), None);
+        assert_eq!(take_alive(dir.path()).unwrap(), Some(61_000));
+        assert_eq!(take_alive(dir.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_damaged_mark_counts_as_none() {
+        let dir = tempdir().unwrap();
+        for mark in [&b""[..], b"\0\0\0\0", b"\xff\xfe"] {
+            fs::write(dir.path().join("alive"), mark).unwrap();
+            assert_eq!(take_alive(dir.path()).unwrap(), None);
+            assert!(!dir.path().join("alive").exists());
+        }
+    }
+
+    #[test]
+    fn a_mark_that_cannot_be_read_is_not_taken_for_a_missing_one() {
+        let dir = tempdir().unwrap();
+        fs::create_dir(dir.path().join("alive")).unwrap();
+        assert!(take_alive(dir.path()).is_err());
     }
 
     #[test]

@@ -86,7 +86,7 @@ impl Core {
         }
         let mut data = loaded.state;
         // Taking the mark deletes it, so it comes last.
-        let alive = store::take_alive(&dir);
+        let alive = patiently(|| store::take_alive(&dir))?;
         let (timer, cut_off) = Timer::restore(data.timer.clone(), alive);
         if let Some(at) = alive {
             data.idle.stop(at);
