@@ -478,6 +478,22 @@ mod tests {
     }
 
     #[test]
+    fn streak_follows_local_days() {
+        // 01:00 to 02:00 on day 8 at UTC+3 is still day 7 in UTC.
+        let s = [sess(8 * D - 2 * H, 8 * D - H, None)];
+        assert_eq!(week_stats(&s, 8, 180).streak_days, 1);
+        assert_eq!(week_stats(&s, 9, 180).streak_days, 1);
+        assert_eq!(week_stats(&s, 7, 180).streak_days, 0);
+    }
+
+    #[test]
+    fn stopping_at_midnight_is_no_work_on_the_next_day() {
+        let s = [sess(8 * D + 23 * H, 9 * D, None)];
+        assert_eq!(week_stats(&s, 9, 0).streak_days, 1);
+        assert_eq!(week_stats(&s, 10, 0).streak_days, 0);
+    }
+
+    #[test]
     fn pace_spreads_remaining_over_days_left() {
         let now = 10 * D + 12 * H;
         let d = [deadline(1, "Calc", 13 * D + 9 * H, Some(10.0), 0)];

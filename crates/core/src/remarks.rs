@@ -287,14 +287,44 @@ mod tests {
         }
     }
 
+    /// What is said at local time `now` on a plan of `planned` minutes. The same
+    /// clock readings have to give the same remarks in every time zone.
+    fn on_plan(planned: Ms, now: Ms, sessions: &[Session], deadlines: &[Deadline]) -> Vec<Remark> {
+        let in_zone = |offset_min: i32| {
+            let utc = |local: Ms| local - Ms::from(offset_min) * MIN;
+            let sessions: Vec<_> = sessions
+                .iter()
+                .map(|s| Session {
+                    start_ms: utc(s.start_ms),
+                    end_ms: utc(s.end_ms),
+                    ..s.clone()
+                })
+                .collect();
+            let deadlines: Vec<_> = deadlines
+                .iter()
+                .map(|d| Deadline {
+                    at_ms: utc(d.at_ms),
+                    created_at_ms: utc(d.created_at_ms),
+                    ..d.clone()
+                })
+                .collect();
+            remarks(&Facts {
+                sessions: &sessions,
+                deadlines: &deadlines,
+                planned_ms: planned * MIN,
+                now: utc(now),
+                offset_min,
+            })
+        };
+        let found = in_zone(0);
+        for offset_min in [180, 720, -600] {
+            assert_eq!(in_zone(offset_min), found, "{offset_min} minutes from UTC");
+        }
+        found
+    }
+
     fn at(now: Ms, sessions: &[Session], deadlines: &[Deadline]) -> Vec<Remark> {
-        remarks(&Facts {
-            sessions,
-            deadlines,
-            planned_ms: 25 * MIN,
-            now,
-            offset_min: 0,
-        })
+        on_plan(25, now, sessions, deadlines)
     }
 
     fn say(sessions: &[Session], deadlines: &[Deadline]) -> Vec<Remark> {
@@ -461,14 +491,7 @@ mod tests {
             })
         );
         assert_eq!(chopped(say(&starts[..4], &[])), None);
-        let short_plan = remarks(&Facts {
-            sessions: &starts,
-            deadlines: &[],
-            planned_ms: 15 * MIN,
-            now: NOW,
-            offset_min: 0,
-        });
-        assert_eq!(chopped(short_plan), None);
+        assert_eq!(chopped(on_plan(15, NOW, &starts, &[])), None);
     }
 
     #[test]

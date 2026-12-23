@@ -163,6 +163,29 @@ mod tests {
     }
 
     #[test]
+    fn an_hour_after_midnight_belongs_to_the_new_day() {
+        // 01:00 to 02:00 on Monday at UTC+3 is still Sunday in UTC.
+        let from = MONDAY * D - 2 * H;
+        let sessions = [sess(from, from + H, Some("okuma"), None)];
+        let this = week_log(&sessions, &[], TODAY, 0, 180);
+        assert_eq!(this.days[0].start_ms, MONDAY * D - 3 * H);
+        assert_eq!(this.days[0].entries.len(), 1);
+        assert_eq!(this.days[0].focus_ms, H);
+        assert_eq!(this.total_ms, H);
+        assert!(!this.has_earlier);
+        let last = week_log(&sessions, &[], TODAY, 1, 180);
+        assert!(last.days[6].entries.is_empty());
+    }
+
+    #[test]
+    fn paging_back_reaches_every_earlier_week() {
+        let sessions = [sess(MONDAY * D + H, MONDAY * D + 2 * H, None, None)];
+        let three_weeks_on = TODAY + 21;
+        let total = |back| week_log(&sessions, &[], three_weeks_on, back, 0).total_ms;
+        assert_eq!([0, 1, 2, 3, 4].map(total), [0, 0, 0, H, 0]);
+    }
+
+    #[test]
     fn a_session_across_midnight_shows_on_both_days() {
         let midnight = TODAY * D;
         let log = week_log(
