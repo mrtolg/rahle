@@ -20,7 +20,7 @@ const REMARKS = [
 
 const freshTimer = () => ({
   phase: 'focus', status: 'idle', mode: 'pomodoro', ends_at_ms: null, remaining_ms: null,
-  segment_started_at_ms: null, elapsed_ms: 0, cycle: 0, task_id: null,
+  segment_started_at_ms: null, phase_started_at_ms: null, elapsed_ms: 0, cycle: 0, task_id: null,
 });
 
 const startOfDay = (ms) => new Date(ms).setHours(0, 0, 0, 0);
@@ -144,6 +144,7 @@ export function createMock() {
     if (t.status === 'idle') {
       t.mode = t.phase === 'focus' && s.settings.timer_mode === 'flow' ? 'flow' : 'pomodoro';
       t.elapsed_ms = 0;
+      t.phase_started_at_ms = now;
       t.remaining_ms = t.mode === 'flow' ? null : t.remaining_ms ?? phaseMs(t.phase);
     }
     t.status = 'running';
@@ -160,30 +161,32 @@ export function createMock() {
     const now = Date.now();
     clearTimeout(timeout);
     if (t.phase === 'focus') addSession(t.segment_started_at_ms, now);
+    t.elapsed_ms += now - t.segment_started_at_ms;
     if (t.mode === 'pomodoro') {
       t.remaining_ms = t.ends_at_ms - now;
       t.ends_at_ms = null;
-    } else {
-      t.elapsed_ms += now - t.segment_started_at_ms;
     }
     t.segment_started_at_ms = null;
     t.status = 'paused';
   }
 
-  function finish() {
+  function finish(skipped = false) {
     const t = s.timer;
-    const wasIdle = t.status === 'idle';
-    if (t.status === 'running') halt();
     const finished = t.phase;
-    const flowMs = t.mode === 'flow' ? t.elapsed_ms : 0;
-    if (finished === 'focus' && !wasIdle) t.cycle += 1;
-    const next = finished !== 'focus' ? 'focus' : t.cycle > 0 && t.cycle % s.settings.long_every === 0 ? 'long_break' : 'short_break';
+    const flow = finished === 'focus' && (t.status === 'idle' ? s.settings.timer_mode : t.mode) === 'flow';
+    if (t.status === 'running') halt();
+    // A countdown ended early is no step toward the long break.
+    const counts = finished === 'focus' && (flow || !skipped);
+    if (counts) t.cycle += 1;
+    else if (finished === 'long_break') t.cycle = 0;
+    const next = finished !== 'focus' ? 'focus' : counts && t.cycle % s.settings.long_every === 0 ? 'long_break' : 'short_break';
+    const earned = flow ? Math.min(30 * MIN, Math.max(MIN, Math.round(t.elapsed_ms / 5))) : null;
     Object.assign(t, {
-      phase: next, status: 'idle', mode: 'pomodoro', ends_at_ms: null, segment_started_at_ms: null, elapsed_ms: 0,
-      remaining_ms: next === 'focus' ? null : flowMs ? Math.round(flowMs / 5) : phaseMs(next),
+      phase: next, status: 'idle', mode: 'pomodoro', ends_at_ms: null, remaining_ms: earned,
+      segment_started_at_ms: null, phase_started_at_ms: null, elapsed_ms: 0,
     });
     emit('phase-ended', { finished, next });
-    if (s.settings.auto_advance) begin();
+    if (skipped || s.settings.auto_advance) begin();
   }
 
   function commit() {
@@ -199,7 +202,7 @@ export function createMock() {
     timer_start: () => begin(),
     timer_pause: () => halt(),
     timer_resume: () => begin(),
-    timer_skip: () => finish(),
+    timer_skip: () => finish(true),
     timer_reset: () => {
       if (s.timer.status === 'running') halt();
       clearTimeout(timeout);

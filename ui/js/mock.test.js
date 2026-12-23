@@ -62,6 +62,67 @@ test('undo puts back the very task and exam that were removed, once', async (t) 
   assert.deepEqual(byId(after.deadlines), before.deadlines);
 });
 
+test('a session ended early starts a short break at once and does not count toward the long one', async (t) => {
+  const { invoke } = start(t);
+  await invoke('timer_start');
+  t.mock.timers.tick(10 * MIN);
+  await invoke('timer_skip');
+  const { timer, now_ms } = await invoke('get_snapshot');
+  assert.deepEqual([timer.phase, timer.status, timer.cycle], ['short_break', 'running', 0]);
+  assert.equal(timer.ends_at_ms - now_ms, 5 * MIN);
+  await invoke('timer_skip');
+  const next = (await invoke('get_snapshot')).timer;
+  assert.deepEqual([next.phase, next.status, next.cycle], ['focus', 'running', 0]);
+});
+
+test('the long break comes after the fourth focus, and the count starts over after it', async (t) => {
+  const { invoke } = start(t);
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    await invoke('timer_start');
+    t.mock.timers.runAll();
+    const { timer } = await invoke('get_snapshot');
+    seen.push(`${timer.phase} ${timer.cycle}`);
+  }
+  assert.deepEqual(seen, [
+    'short_break 1', 'focus 1', 'short_break 2', 'focus 2', 'short_break 3', 'focus 3', 'long_break 4', 'focus 0',
+  ]);
+});
+
+test('flow earns a fifth of the time as a break, between one minute and thirty', async (t) => {
+  const { invoke } = start(t);
+  const { settings } = await invoke('get_snapshot');
+  await invoke('settings_update', { settings: { ...settings, timer_mode: 'flow' } });
+  const breakAfter = async (ms) => {
+    await invoke('timer_reset');
+    await invoke('timer_start');
+    t.mock.timers.tick(ms);
+    await invoke('timer_skip');
+    const { timer } = await invoke('get_snapshot');
+    return [timer.status, timer.cycle, (timer.ends_at_ms - timer.segment_started_at_ms) / MIN];
+  };
+  assert.deepEqual(await breakAfter(50 * MIN), ['running', 1, 10]);
+  assert.deepEqual(await breakAfter(5e3), ['running', 1, 1]);
+  assert.deepEqual(await breakAfter(240 * MIN), ['running', 1, 30]);
+});
+
+test('the timer says when a phase began and how much of it has run', async (t) => {
+  const { invoke } = start(t);
+  const timer = async () => (await invoke('get_snapshot')).timer;
+  assert.equal((await timer()).phase_started_at_ms, null);
+  const began = Date.now();
+  await invoke('timer_start');
+  t.mock.timers.tick(10 * MIN);
+  await invoke('timer_pause');
+  assert.deepEqual([(await timer()).phase_started_at_ms, (await timer()).elapsed_ms], [began, 10 * MIN]);
+  t.mock.timers.tick(3 * MIN);
+  await invoke('timer_resume');
+  assert.equal((await timer()).phase_started_at_ms, began);
+  t.mock.timers.runAll();
+  const waiting = await timer();
+  assert.deepEqual([waiting.phase, waiting.phase_started_at_ms, waiting.remaining_ms], ['short_break', null, null]);
+});
+
 test('there is no absence to ask about', async (t) => {
   assert.deepEqual((await start(t).invoke('get_snapshot')).away, []);
 });
