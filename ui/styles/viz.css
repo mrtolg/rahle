@@ -67,10 +67,11 @@
 .wk-col[aria-pressed="true"] .wk-ini { color: var(--fg); text-decoration: underline 2px var(--focus); text-underline-offset: 0.25em; }
 
 /* ---------- Subject bars ---------- */
-.subject-bars { display: grid; gap: 0.35rem; min-width: 0; }
+/* The rows share these columns, so every bar is drawn on the same scale. */
+.subject-bars { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(2rem, 1fr) auto; gap: 0.35rem 0.7rem; min-width: 0; }
 .subject-bars:empty { display: none; }
 .sb-row {
-  display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(2rem, 1fr) auto; align-items: center; gap: 0.7rem;
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
   min-height: 1.4rem; border-radius: 6px; outline: none;
 }
 .sb-row:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
