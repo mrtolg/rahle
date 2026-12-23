@@ -429,6 +429,7 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 
 .field { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.6rem; border-top: 1px solid var(--line); }
 .field label, .field .label { flex: 1; }
+.field label { align-self: stretch; display: flex; align-items: center; }
 .swatches { display: flex; gap: 0.5rem; }
 .swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--c); transition: box-shadow 150ms; }
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--fg); }
@@ -462,7 +463,7 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 
 .wk-nav { display: flex; align-items: center; gap: 0.35rem; margin-left: -0.35rem; color: var(--muted); }
 .wk-nav svg { width: 16px; height: 16px; }
-.wk-nav span { min-width: 7.5rem; text-align: center; }
+.wk-nav span { min-width: 11rem; text-align: center; }
 .wk-nav button:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
 .wk-total { display: flex; align-items: baseline; gap: 0.9rem; margin-top: 0.4rem; color: var(--muted); }
 .figure { font: 600 2.6rem / 1.1 var(--font-display); letter-spacing: -0.01em; color: var(--fg); }
