@@ -41,21 +41,11 @@ fn clipped_to_day(s: &Session, day: i64, offset_min: i32) -> Option<Span> {
     clip(s, start, start + DAY_MS)
 }
 
+/// Ignores case. İ, I, ı and i count as one letter, because Unicode doesn't
+/// lowercase them the Turkish way.
 pub(crate) fn same_subject(a: &str, b: &str) -> bool {
-    a.trim().to_lowercase() == b.trim().to_lowercase()
-}
-
-fn subject_ms_on_day(sessions: &[Session], subject: &str, day: i64, offset_min: i32) -> Ms {
-    sessions
-        .iter()
-        .filter(|s| {
-            s.subject
-                .as_deref()
-                .is_some_and(|x| same_subject(x, subject))
-        })
-        .filter_map(|s| clipped_to_day(s, day, offset_min))
-        .map(|sp| sp.end_ms - sp.start_ms)
-        .sum()
+    let fold = |s: &str| s.trim().replace(['İ', 'I', 'ı'], "i").to_lowercase();
+    fold(a) == fold(b)
 }
 
 pub fn day_stats(sessions: &[Session], day: i64, offset_min: i32) -> DayStats {
@@ -157,7 +147,7 @@ pub fn pace(deadlines: &[Deadline], sessions: &[Session], now: Ms, offset_min: i
     open.into_iter()
         .map(|d| {
             let target_ms = (d.target_hours.unwrap_or(0.0) * HOUR_MS as f64).round() as Ms;
-            let studied: Ms = sessions
+            let counted: Vec<&Session> = sessions
                 .iter()
                 .filter(|s| s.start_ms >= d.created_at_ms)
                 .filter(|s| {
@@ -165,10 +155,14 @@ pub fn pace(deadlines: &[Deadline], sessions: &[Session], now: Ms, offset_min: i
                         .as_deref()
                         .is_some_and(|x| same_subject(x, &d.title))
                 })
-                .map(|s| (s.end_ms - s.start_ms).max(0))
-                .sum();
+                .collect();
+            let studied: Ms = counted.iter().map(|s| (s.end_ms - s.start_ms).max(0)).sum();
             let remaining_ms = (target_ms - studied).max(0);
-            let done_today_ms = subject_ms_on_day(sessions, &d.title, today, offset_min);
+            let done_today_ms = counted
+                .iter()
+                .filter_map(|s| clipped_to_day(s, today, offset_min))
+                .map(|sp| sp.end_ms - sp.start_ms)
+                .sum();
             let days_left = (local_day(d.at_ms, offset_min) - today + 1).max(1);
             Pace {
                 deadline_id: d.id,
@@ -208,15 +202,15 @@ pub fn best_hours(sessions: &[Session], now: Ms, offset_min: i32) -> Option<Best
     }
 
     let mut best = (0usize, -1 as Ms);
-    for start in 0..=22 {
-        let total = per_hour[start] + per_hour[start + 1];
+    for start in 0..24 {
+        let total = per_hour[start] + per_hour[(start + 1) % 24];
         if total > best.1 {
             best = (start, total);
         }
     }
     Some(BestHours {
         start_hour: best.0 as u32,
-        end_hour: best.0 as u32 + 2,
+        end_hour: if best.0 == 23 { 1 } else { best.0 as u32 + 2 },
         percent: percent_of(best.1, per_hour.iter().sum()),
     })
 }
@@ -552,6 +546,34 @@ mod tests {
     }
 
     #[test]
+    fn turkish_i_matches_however_it_was_typed() {
+        for (a, b) in [
+            ("İstatistik", "istatistik"),
+            ("Isı Transferi", "ısı transferi"),
+            ("İNKILAP TARİHİ", "inkılap tarihi"),
+            ("Fizik II", "fizik ii"),
+        ] {
+            assert!(same_subject(a, b), "{a} and {b}");
+        }
+        assert!(!same_subject("Fizik I", "Fizik II"));
+    }
+
+    #[test]
+    fn pace_counts_today_only_from_creation_on() {
+        let created = 10 * D + 14 * H;
+        let d = [deadline(1, "Calc", 11 * D + 9 * H, Some(2.0), created)];
+        let morning = sess(10 * D + 8 * H, 10 * D + 12 * H, Some("Calc"));
+        let p = pace(&d, std::slice::from_ref(&morning), created, 0);
+        assert_eq!(p[0].needed_today_ms, H);
+        assert_eq!(p[0].done_today_ms, 0);
+
+        let later = sess(created, created + H, Some("Calc"));
+        let p = pace(&d, &[morning, later], created + H, 0);
+        assert_eq!(p[0].needed_today_ms, H);
+        assert_eq!(p[0].done_today_ms, H);
+    }
+
+    #[test]
     fn pace_ignores_sessions_before_creation() {
         let d = [deadline(1, "Calc", 20 * D, Some(10.0), 5 * D)];
         let s = [
@@ -657,6 +679,21 @@ mod tests {
             Some(BestHours {
                 start_hour: 22,
                 end_hour: 24,
+                percent: 100,
+            })
+        );
+    }
+
+    #[test]
+    fn best_hours_can_span_midnight() {
+        let s: Vec<_> = (10..17)
+            .map(|d| sess(d * D + 23 * H, (d + 1) * D + H, None))
+            .collect();
+        assert_eq!(
+            best_hours(&s, 17 * D + 12 * H, 0),
+            Some(BestHours {
+                start_hour: 23,
+                end_hour: 1,
                 percent: 100,
             })
         );

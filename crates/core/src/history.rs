@@ -144,6 +144,22 @@ mod tests {
     }
 
     #[test]
+    fn one_subject_typed_two_ways_is_one_row() {
+        let day = TODAY * D;
+        let sessions = [
+            sess(day + 9 * H, day + 10 * H, None, Some("İngilizce")),
+            sess(day + 11 * H, day + 12 * H, None, Some("ingilizce")),
+        ];
+        assert_eq!(
+            week_log(&sessions, &[], TODAY, 0, 0).days[3].by_subject,
+            [SubjectTotal {
+                subject: "İngilizce".into(),
+                focus_ms: 2 * H,
+            }]
+        );
+    }
+
+    #[test]
     fn a_week_runs_from_monday_and_can_be_a_past_one() {
         let sessions = [
             sess((MONDAY - 1) * D + H, (MONDAY - 1) * D + 2 * H, None, None),
