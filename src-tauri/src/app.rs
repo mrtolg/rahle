@@ -33,8 +33,6 @@ pub struct Core {
     sessions: Vec<Session>,
     /// Finished tasks that have left the list.
     done: Vec<Task>,
-    /// The task the timer was on when it was taken off the list.
-    removed: Option<Task>,
     last_day: i64,
     /// When the mark for a crash was last written.
     last_alive: Ms,
@@ -90,7 +88,6 @@ impl Core {
             data,
             sessions: store::load_sessions(&dir),
             done: store::load_done(&dir),
-            removed: None,
             last_day: stats::local_day(now_ms(), utc_offset_min()),
             last_alive: 0,
             idle: IdleWatch::default(),
@@ -172,7 +169,7 @@ impl Core {
             self.data
                 .tasks
                 .iter()
-                .chain(&self.removed)
+                .chain(&self.data.removed)
                 .chain(&self.done),
         )
     }
@@ -234,13 +231,7 @@ impl Core {
     }
 
     pub fn remove_task(&mut self, id: Id) {
-        let tasks = &mut self.data.tasks;
-        if let Some(at) = tasks.iter().position(|t| t.id == id) {
-            let task = tasks.remove(at);
-            if self.timer.state().task_id == Some(id) {
-                self.removed = Some(task);
-            }
-        }
+        self.data.remove_task(id, self.timer.state().task_id);
     }
 
     pub fn toggle(&mut self, now: Ms) -> Vec<TimerEvent> {

@@ -28,6 +28,9 @@ pub struct Persisted {
     pub tasks: Vec<Task>,
     pub deadlines: Vec<Deadline>,
     pub notes: Vec<Note>,
+    /// The task the timer was on when it was taken off the list. Time can still be
+    /// logged under it, also after a restart.
+    pub removed: Option<Task>,
     pub next_id: Id,
 }
 
@@ -40,6 +43,7 @@ impl Default for Persisted {
             tasks: Vec::new(),
             deadlines: Vec::new(),
             notes: Vec::new(),
+            removed: None,
             next_id: 1,
         }
     }
@@ -50,6 +54,16 @@ impl Persisted {
         let id = self.next_id;
         self.next_id += 1;
         id
+    }
+
+    /// Takes a task off the list. `picked` is the one the timer is on.
+    pub fn remove_task(&mut self, id: Id, picked: Option<Id>) {
+        if let Some(at) = self.tasks.iter().position(|t| t.id == id) {
+            let task = self.tasks.remove(at);
+            if picked == Some(id) {
+                self.removed = Some(task);
+            }
+        }
     }
 
     /// Puts a removed task back as it was, at its old place in the list.
@@ -280,6 +294,22 @@ mod tests {
             done: false,
             done_at_ms: None,
         }
+    }
+
+    #[test]
+    fn a_removed_task_keeps_its_name_for_the_timer_across_a_restart() {
+        let dir = tempdir().unwrap();
+        let mut p = Persisted {
+            tasks: vec![task(1, "a"), task(2, "b"), task(3, "c")],
+            ..Persisted::default()
+        };
+        p.remove_task(2, Some(2));
+        p.remove_task(3, Some(2));
+        p.remove_task(4, Some(4));
+        save_state(dir.path(), &p).unwrap();
+        let loaded = load_state(dir.path()).unwrap().state;
+        assert_eq!(loaded.tasks, [task(1, "a")]);
+        assert_eq!(loaded.removed, Some(task(2, "b")));
     }
 
     #[test]
