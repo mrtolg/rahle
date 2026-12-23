@@ -103,3 +103,7 @@ html[data-mode="mini"] .setup { display: none; }
   .setup, .seg, .choice::before { transition: none; }
   .setup-fields { animation: none; }
 }
+@media (forced-colors: active) {
+  /* A tint is too faint in the colours of a contrast theme. */
+  .seg[aria-checked="true"] { background: Highlight; color: HighlightText; }
+}

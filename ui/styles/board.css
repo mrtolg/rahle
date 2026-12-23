@@ -511,6 +511,11 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 @media (forced-colors: active) {
   /* A contrast theme drops fills and shadows, and with them the edges of these. */
   .key, .pop, .sheet, .quick, .prompt, .toast { border: 1px solid; }
+  /* The fill that marks a choice is gone as well. */
+  .snd-tile[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  /* Otherwise the browser paints the page's colour behind the name. */
+  .snd-tile[aria-pressed="true"] :is(svg, span) { forced-color-adjust: none; color: inherit; }
+  li.selected { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
