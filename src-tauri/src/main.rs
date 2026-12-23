@@ -143,6 +143,8 @@ fn main() {
         .expect("failed to start Rahle")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                // Shutting the computer down or quitting from a menu closes no window first.
+                commands::save_geometry(app);
                 // Stop the clock so time while the app is closed isn't counted.
                 mutate(app, |core, now| {
                     let events = core.timer.pause(now);

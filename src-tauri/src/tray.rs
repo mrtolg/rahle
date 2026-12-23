@@ -4,7 +4,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Manager};
 
 use crate::app::mutate;
-use crate::commands::{save_geometry, switch_mode};
+use crate::commands::switch_mode;
 
 pub fn build(app: &App) -> tauri::Result<()> {
     let menu = Menu::with_items(
@@ -38,10 +38,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
         "show" => show_window(app),
         "board" => switch_mode(app, WindowMode::Board),
         "mini" => switch_mode(app, WindowMode::Mini),
-        "quit" => {
-            save_geometry(app);
-            app.exit(0);
-        }
+        "quit" => app.exit(0),
         _ => {}
     })
     .build(app)?;

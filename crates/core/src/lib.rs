@@ -2,6 +2,7 @@ pub mod history;
 pub mod idle;
 pub mod model;
 pub mod remarks;
+pub mod screen;
 pub mod sessions;
 pub mod stats;
 pub mod store;

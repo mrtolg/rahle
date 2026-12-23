@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use rahle_core::model::WindowMode;
+use rahle_core::screen::{reachable, Rect};
 use serde::{Deserialize, Serialize};
 use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -8,12 +9,20 @@ const MINI_SIZE: LogicalSize<f64> = LogicalSize::new(340.0, 96.0);
 const BOARD_SIZE: LogicalSize<f64> = LogicalSize::new(1100.0, 720.0);
 const MINI_MARGIN: i32 = 24;
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
-struct Rect {
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
+/// False for a place on a monitor that has been unplugged since.
+fn still_reachable(win: &WebviewWindow, place: Rect) -> bool {
+    let monitors: Vec<Rect> = win
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| Rect {
+            x: m.position().x,
+            y: m.position().y,
+            w: m.size().width,
+            h: m.size().height,
+        })
+        .collect();
+    reachable(place, &monitors)
 }
 
 /// Where each mode's window was last left, in physical pixels.
@@ -87,10 +96,11 @@ impl Geometry {
             self.placed = true;
             self.place_first_time(win)?;
         }
-        match self.board {
+        match self.board.filter(|r| still_reachable(win, *r)) {
             Some(r) => {
-                win.set_size(PhysicalSize::new(r.w, r.h))?;
+                // Moving to a monitor with another scale resizes the window, so the size comes last.
                 win.set_position(PhysicalPosition::new(r.x, r.y))?;
+                win.set_size(PhysicalSize::new(r.w, r.h))?;
             }
             None => {
                 win.set_size(BOARD_SIZE)?;
@@ -134,7 +144,11 @@ impl Geometry {
         win.set_always_on_top(true)?;
         win.set_skip_taskbar(true)?;
 
-        let pos = self.mini.or_else(|| {
+        let saved = self.mini.filter(|&(x, y)| {
+            let (w, h) = (MINI_SIZE.width as u32, MINI_SIZE.height as u32);
+            still_reachable(win, Rect { x, y, w, h })
+        });
+        let pos = saved.or_else(|| {
             let m = monitor?;
             let scale = m.scale_factor();
             let (w, h) = (
