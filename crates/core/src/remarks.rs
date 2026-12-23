@@ -714,4 +714,178 @@ mod tests {
         assert!(matches!(kinds[1], Remark::ExamNeglected { .. }));
         assert!(matches!(kinds[2], Remark::VersusUsual { .. }));
     }
+
+    /// One sitting of `minutes` that ended `ago` minutes before now.
+    fn sitting(minutes: Ms, ago: Ms) -> Session {
+        let end = NOW - ago * MIN;
+        Session {
+            start_ms: end - minutes * MIN,
+            end_ms: end,
+            ..study(0, 0, 0, None)
+        }
+    }
+
+    #[test]
+    fn limits_of_a_long_stretch() {
+        let long = |s: &[Session]| says(&say(s, &[]), "long_stretch");
+        assert!(long(&[sitting(100, 0)]) && !long(&[sitting(99, 0)]));
+        assert!(long(&[sitting(100, 9)]) && !long(&[sitting(100, 10)]));
+        // A pause of one minute, then one of two.
+        assert!(long(&[sitting(60, 61), sitting(60, 0)]));
+        assert!(!long(&[sitting(60, 62), sitting(60, 0)]));
+    }
+
+    #[test]
+    fn a_long_stretch_comes_before_everything_else() {
+        let sessions = [sitting(100, 0), study(1, 9, 60, Some("Olasılık"))];
+        let found = say(&sessions, &[exam("Fizik II", 4, Some(40.0), 10)]);
+        assert!(matches!(
+            found[..2],
+            [Remark::LongStretch { .. }, Remark::ExamBehind { .. }]
+        ));
+    }
+
+    #[test]
+    fn limits_of_falling_behind() {
+        // Five days are left, today included; `per_day` minutes on each would do it.
+        let behind = |sessions: &[Session], per_day: f64, age| {
+            let done: Ms = sessions
+                .iter()
+                .filter(|s| s.subject.as_deref() == Some("Fizik II"))
+                .map(|s| s.end_ms - s.start_ms)
+                .sum();
+            let target = (per_day * 5.0 + (done / MIN) as f64) / 60.0;
+            let found = say(sessions, &[exam("Fizik II", 4, Some(target), age)]);
+            found.into_iter().find_map(|r| match r {
+                Remark::ExamBehind { average_ms, .. } => Some(average_ms / MIN),
+                _ => None,
+            })
+        };
+        let hour: Vec<_> = (1..=7).map(|d| study(d, 9, 60, Some("Fizik II"))).collect();
+        assert_eq!(behind(&hour, 75.0, 10), None);
+        assert_eq!(behind(&hour, 76.0, 10), Some(60));
+        let other = [study(1, 9, 60, Some("Olasılık"))];
+        assert_eq!(behind(&other, 9.0, 10), None);
+        assert_eq!(behind(&other, 10.0, 10), Some(0));
+        assert_eq!(behind(&other, 60.0, 2), None);
+        assert_eq!(behind(&other, 60.0, 3), Some(0));
+
+        // The average is over a week, or over the whole days a younger exam has had.
+        let older = [
+            study(8, 9, 70, Some("Fizik II")),
+            study(7, 9, 70, Some("Fizik II")),
+        ];
+        assert_eq!(behind(&older, 60.0, 10), Some(10));
+        let young = [
+            study(3, 9, 60, Some("Fizik II")),
+            study(2, 9, 60, Some("Fizik II")),
+        ];
+        assert_eq!(behind(&young, 60.0, 3), Some(30));
+    }
+
+    #[test]
+    fn limits_of_neglect() {
+        let neglected = |last: Session, days, age| {
+            let sessions = [last, study(1, 9, 60, Some("Fizik II"))];
+            says(
+                &say(&sessions, &[exam("Kimya", days, None, age)]),
+                "exam_neglected",
+            )
+        };
+        let kimya = |days, hour| study(days, hour, 60, Some("Kimya"));
+        assert!(neglected(kimya(3, 9), 21, 3));
+        assert!(!neglected(kimya(2, 9), 21, 3));
+        assert!(!neglected(kimya(3, 9), 22, 3));
+        assert!(!neglected(kimya(3, 9), 21, 2));
+        // Up to midnight still belongs to the day before.
+        assert!(neglected(kimya(3, 23), 21, 3));
+
+        let tagged = |days| {
+            let sessions = [study(days, 9, 60, Some("Fizik II"))];
+            says(
+                &say(&sessions, &[exam("Kimya", 3, None, 10)]),
+                "exam_neglected",
+            )
+        };
+        assert!(tagged(13) && !tagged(14));
+    }
+
+    #[test]
+    fn the_nearest_neglected_exam_is_the_one_named() {
+        let sessions = [study(1, 9, 60, Some("Fizik II"))];
+        let exams = [exam("Kimya", 9, None, 10), exam("Olasılık", 3, None, 10)];
+        assert!(matches!(
+            &say(&sessions, &exams)[0],
+            Remark::ExamNeglected { title, .. } if title == "Olasılık"
+        ));
+    }
+
+    #[test]
+    fn limits_of_an_unusual_day() {
+        let unusual = |mut sessions: Vec<Session>, today| {
+            sessions.push(study(0, 9, today, None));
+            says(&say(&sessions, &[]), "versus_usual")
+        };
+        // Off by a quarter, by 15 minutes, from a usual 15 minutes.
+        assert!(unusual(habit(5, 80), 100) && !unusual(habit(5, 80), 99));
+        assert!(unusual(habit(5, 20), 35) && !unusual(habit(5, 20), 34));
+        assert!(unusual(habit(5, 15), 60) && !unusual(habit(5, 14), 60));
+        // Four study days within the last fourteen.
+        let four_from = |first| (first..first + 4).map(|d| study(d, 9, 60, None)).collect();
+        assert!(unusual(four_from(11), 200) && !unusual(four_from(12), 200));
+    }
+
+    #[test]
+    fn limits_of_a_chopped_up_day() {
+        let chopped = |count, minutes, planned| {
+            let mut sessions: Vec<_> = (0..count).map(|i| study(0, 9 + i, minutes, None)).collect();
+            sessions.push(study(1, 9, minutes, None));
+            says(&on_plan(planned, NOW, &sessions, &[]), "chopped_up")
+        };
+        assert!(chopped(5, 8, 25) && !chopped(4, 8, 25));
+        assert!(chopped(5, 12, 25) && !chopped(5, 13, 25));
+        assert!(chopped(5, 14, 50) && !chopped(5, 15, 50));
+    }
+
+    #[test]
+    fn limits_of_a_different_week() {
+        let differs = |last, this| {
+            let sessions = [study(8, 9, last, None), study(2, 9, this, None)];
+            says(&say(&sessions, &[]), "week_change")
+        };
+        assert!(differs(60, 90) && !differs(60, 89) && !differs(59, 200));
+        assert!(differs(300, 360) && !differs(300, 359));
+        let monday = (TODAY - 5) * D + 18 * H;
+        let last_monday = [study(12, 9, 120, None)];
+        assert!(!says(&at(monday, &last_monday, &[]), "week_change"));
+    }
+
+    #[test]
+    fn limits_of_a_leading_subject() {
+        let leads = |first, second| {
+            let sessions = [
+                study(3, 9, first, Some("Fizik II")),
+                study(2, 9, second, Some("Kimya")),
+            ];
+            says(&say(&sessions, &[]), "top_subject")
+        };
+        assert!(leads(117, 63) && !leads(116, 64));
+        assert!(leads(120, 60) && !leads(119, 60));
+        let spelled_two_ways = [
+            study(3, 9, 60, Some("Fizik II")),
+            study(2, 9, 60, Some("fizik ii")),
+            study(1, 9, 60, Some("Kimya")),
+        ];
+        assert!(says(&say(&spelled_two_ways, &[]), "top_subject"));
+    }
+
+    #[test]
+    fn best_hours_need_a_quarter_of_the_time() {
+        // Two of eight single hours share a window, then two of nine.
+        let mut spread: Vec<_> = (1..=7).map(|d| study(d, 3 * d, 60, None)).collect();
+        spread.push(study(1, 3, 60, None));
+        assert!(says(&say(&spread, &[]), "best_hours"));
+        spread.push(study(1, 0, 60, None));
+        assert!(!says(&say(&spread, &[]), "best_hours"));
+    }
 }
