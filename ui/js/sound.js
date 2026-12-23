@@ -7,6 +7,8 @@ import { state } from './state.js';
 const SAVE_DELAY_MS = 400;
 const LEVEL_SHOWN_MS = 1500;
 const WHEEL_STEP = 60;
+// The tiles stand in rows of four.
+const TILE_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
 
 const PICTURES = {
   off: 'M3.5 8v4h2.8l3.7 3V5L6.3 8zM13 8l4 4M17 8l-4 4',
@@ -58,13 +60,14 @@ const level = () => pending ?? state.snap.settings.volume;
 function renderLabel(withLevel = false) {
   const { sound } = state.snap.settings;
   const name = SOUNDS.find(([value]) => value === sound)[1];
-  setText(label, sound === 'off' ? 'Ses kapalı' : withLevel ? `${name} ${levelText(level())}` : name);
+  setText(label, sound === 'off' ? 'Ortam sesi kapalı' : withLevel ? `${name} ${levelText(level())}` : name);
   button.classList.toggle('muted', sound === 'off');
 }
 
 function renderLevel() {
   if (Number(volume.value) !== level()) volume.value = level();
   volume.style.setProperty('--v', level());
+  volume.setAttribute('aria-valuetext', levelText(level()));
   setText(levelLabel, levelText(level()));
 }
 
@@ -75,17 +78,21 @@ export function syncSound() {
   apply();
 }
 
+/** Saves the level along with `changes`. The level stays pending until the answer is in, so a step pressed meanwhile starts from it. */
+async function save(changes) {
+  clearTimeout(saveTimer);
+  const sent = pending;
+  await api.settingsUpdate({ ...state.snap.settings, volume: level(), ...changes });
+  if (pending === sent) pending = null;
+}
+
 /** Heard at once, saved when it settles, so a drag or a wheel spin is one write. */
 function setLevel(next) {
   pending = next;
-  use('setVolume', next);
+  use('setVolume', (applied.volume = next));
   renderLevel();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    applied.volume = pending;
-    api.settingsUpdate({ ...state.snap.settings, volume: pending });
-    pending = null;
-  }, SAVE_DELAY_MS);
+  saveTimer = setTimeout(save, SAVE_DELAY_MS);
 }
 
 /** Turns the ambient sound up (1) or down (-1) a step, and says so in the header. */
@@ -130,13 +137,23 @@ function initWheel(el) {
 
 export function initSound() {
   import('./audio/engine.js')
-    .then((m) => { audio = m.createAmbience(); apply(); })
+    .then((m) => {
+      // Forgetting a sound that failed lets the next snapshot, or a click on its tile, try it again.
+      audio = m.createAmbience(() => { applied.sound = null; });
+      apply();
+    })
     .catch((err) => console.warn('ses motoru yüklenemedi', err));
   tiles.append(...SOUNDS.map(([value, name]) =>
     h('button', { class: 'snd-tile', type: 'button', 'data-value': value }, picture(value), h('span', { text: name }))));
   tiles.addEventListener('click', (e) => {
     const tile = e.target.closest('.snd-tile');
-    if (tile) api.settingsUpdate({ ...state.snap.settings, volume: level(), sound: tile.dataset.value });
+    if (tile) save({ sound: tile.dataset.value });
+  });
+  tiles.addEventListener('keydown', (e) => {
+    const step = TILE_STEPS[e.key];
+    if (!step) return;
+    e.preventDefault();
+    tiles.children[[...tiles.children].indexOf(e.target) + step]?.focus();
   });
   volume.addEventListener('input', () => setLevel(Number(volume.value)));
   panel.addEventListener('toggle', (e) => {

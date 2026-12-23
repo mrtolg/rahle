@@ -28,7 +28,8 @@ function ramp(param, value, seconds, now) {
   param.linearRampToValueAtTime(value, now + seconds);
 }
 
-export function createAmbience() {
+/** `onFail` is called when a sound cannot be played; nothing plays then. */
+export function createAmbience(onFail) {
   let kind = 'off';
   let volume = 0.5;
   let ducked = false;
@@ -236,10 +237,15 @@ export function createAmbience() {
     clearTimeout(idleTimer);
     wake(c);
     const current = () => mine === epoch && c === ctx;
+    const fail = () => {
+      if (!current()) return;
+      setKind('off');
+      onFail();
+    };
     if (NOISES.includes(next)) {
-      ensureNoise(c).then((ok) => { if (ok && current()) applyKind(); });
+      ensureNoise(c).then((ok) => { if (!ok) fail(); else if (current()) applyKind(); });
     } else {
-      load(next).then((buffer) => { if (current()) applyKind(buffer); }, (err) => console.warn('ses', err));
+      load(next).then((buffer) => { if (current()) applyKind(buffer); }, (err) => { console.warn('ses', err); fail(); });
     }
   }
 
