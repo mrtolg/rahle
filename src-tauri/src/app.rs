@@ -105,6 +105,9 @@ impl Core {
         if let Some(stretch) = cut_off {
             let stretch = core.named(stretch);
             core.log.recover(stretch);
+        }
+        if alive.is_some() {
+            // The mark is gone now, so what it told has to be saved.
             core.commit(app, now);
         }
         Ok(core)
