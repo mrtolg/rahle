@@ -11,16 +11,16 @@ Rahle is a Tauri app: the timer, statistics and storage are plain Rust, and the 
 ## What it does
 
 - Shows the time on one of four clock faces (plain, flip, rolling digits, or written out in words), in light or dark, with six accent colours.
-- Runs a focus timer. Pick a ready-made plan (25/5, 50/10, 90/20 or 15/3), set your own lengths, or use flow mode, which counts up and suggests a break a fifth as long as the time you worked. The timer stores end times, not a countdown, so it stays right when the computer sleeps.
+- Runs a focus timer. Pick a ready-made plan (25/5, 50/10, 90/20 or 15/3), set your own lengths, or use flow mode, which counts up and, when you finish, starts a break a fifth as long as the time you worked. The timer stores end times, not a countdown, so it stays right when the computer sleeps.
 - Keeps today's tasks. Type `Türev alıştırmaları @Matematik` to give a task a subject; a session started on a task counts toward both.
-- Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today.
+- Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today. It counts the tasks whose subject is the exam's name, so call the exam `Matematik` if the tasks say `@Matematik`.
 - Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams.
 - Leaves only the clock on screen while a focus session runs. Move the pointer and everything else comes back for a moment.
 - Plays recordings of rain, a wood fire, a stream, waves, wind, birds, crickets, a café or a train, or brown and pink noise generated in the app. The recordings are public domain; [CREDITS.md](ui/sounds/CREDITS.md) says where each one comes from.
 - Keeps a study log: each day's sessions with their times, tasks and subjects, week by week.
 - Comments on the log with a handful of fixed rules, for example when an exam is getting less time than it needs, or when you have worked for long without a break. The rules run on the computer; no AI service is involved.
-- Takes a parking note when something crosses your mind mid-session, and lists the notes at the break.
-- Asks whether you were still working when you come back after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away.
+- Takes a note when something crosses your mind mid-session, and lists the notes at the break.
+- Asks whether you were still working when you come back after ten minutes without keyboard or mouse input, instead of pausing on its own. Reading from a book looks the same as being away. If you were not, only that time comes out of the log.
 - Shrinks to a small always-on-top strip with the time and the time left.
 - Walks through the look, the plan, and notifications and sound on first run.
 
@@ -57,7 +57,7 @@ Nobody has used it on a real Mac yet, so the mini window, full screen, sound and
 | R | Reset |
 | T, D | New task, new exam |
 | G | Show or hide tasks and exams |
-| N | Parking note |
+| N | Note |
 | Y | Change the clock face |
 | I | Study log |
 | H | Only the clock during focus, on or off |
@@ -66,7 +66,7 @@ Nobody has used it on a real Mac yet, so the mini window, full screen, sound and
 | M, F | Mini window, full screen |
 | , | Settings |
 | Ctrl+Alt+P | Start or pause from any app |
-| Ctrl+Alt+N | Parking note from any app |
+| Ctrl+Alt+N | Note from any app |
 
 On a Mac the last two are ⌃⌥P and ⌃⌥N.
 
@@ -96,7 +96,7 @@ npm run test:e2e     # starts the real window on scratch data (Windows only, not
 | `crates/core` | Timer state machine, statistics, storage. No Tauri; the current time is passed in, so tests need no clock. |
 | `src-tauri` | The shell: commands, the scheduler thread, window modes, tray, global shortcuts, idle detection. |
 | `ui` | The window. ES modules loaded as they are; `js/mock.js` stands in for the backend so the page also opens in a browser. |
-| `contract` | Default settings and menu values that both the Rust and the JavaScript tests are checked against. |
+| `contract` | Default settings, menu values and remarks that both the Rust and the JavaScript tests are checked against, and data files as earlier versions wrote them. |
 | `tests/e2e` | The smoke test, a sample-data writer and the script that takes the screenshots in `docs`. |
 
 ## License
