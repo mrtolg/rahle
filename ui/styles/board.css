@@ -493,7 +493,7 @@ html.lists-moving .face { transition: font-size 500ms var(--ease-out); }
 @media (orientation: portrait) {
   .lower { grid-template-columns: 1fr; gap: 1.75rem; }
 }
-@media (max-width: 700px) { .dl-form { grid-template-columns: 1fr; } }
+@media (max-width: 700px), (max-width: 1000px) and (orientation: landscape) { .dl-form { grid-template-columns: 1fr; } }
 @media (max-height: 720px) and (orientation: landscape) {
   #board { padding-block: 0.6rem 0.4rem; }
   .hero { --below: 8.5rem; padding-block: 0; gap: 0.3rem; }
