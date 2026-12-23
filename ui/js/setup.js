@@ -29,7 +29,7 @@ const isCustom = (settings) => shownPlan(settings) === 'custom';
 
 const PLAN_CHOICES = [
   ...PLANS.map((plan) => [plan.id, plan.name, planText(plan)]),
-  ['flow', 'Akış', 'Süre yok, bitirdiğinde mola önerir'],
+  ['flow', 'Akış', 'Süre yok, sen bitirince mola başlar'],
   ['custom', 'Kendi planım', 'Süreleri kendin gir'],
 ];
 
@@ -56,19 +56,19 @@ const STEPS = [
       { key: 'focus_min', label: 'Odak süresi (dk)', type: 'number', min: 1, max: 180, when: isCustom },
       { key: 'short_break_min', label: 'Kısa mola (dk)', type: 'number', min: 1, max: 60, when: isCustom },
       { key: 'long_break_min', label: 'Uzun mola (dk)', type: 'number', min: 1, max: 90, when: isCustom },
-      { key: 'long_every', label: 'Uzun mola her şu kadar odakta', type: 'number', min: 2, max: 12, when: isCustom },
-      { key: 'auto_advance', label: 'Sonraki faza kendiliğinden geç', type: 'check' },
+      { key: 'long_every', label: 'Kaç odaktan sonra uzun mola', type: 'number', min: 2, max: 12, when: isCustom },
+      { key: 'auto_advance', label: 'Odak ve molalar kendiliğinden başlasın', type: 'check' },
     ],
   },
   {
     title: 'Bildirim ve ses',
     hint: 'Bildirim görünmezse sistemin bildirim ayarlarına bak.',
     fields: [
-      { key: 'notify', label: 'Faz bitince bildirim göster', type: 'check', action: { label: 'Dene', run: () => api.notifyTest() } },
+      { key: 'notify', label: 'Odak ya da mola bitince bildirim göster', type: 'check', action: { label: 'Dene', run: () => api.notifyTest() } },
       { key: 'chime', label: 'Zamanlayıcı sesleri', type: 'check', action: { label: 'Dinle', run: previewChime } },
       { key: 'sound', label: 'Ortam sesi', type: 'select', options: SOUNDS },
       { key: 'idle_check', label: 'Uzun süre hareketsiz kalınca sor', type: 'check' },
-      { key: 'autostart', label: 'Bilgisayar açılınca başlat', type: 'check' },
+      { key: 'autostart', label: 'Bilgisayar açılınca Rahle’yi aç', type: 'check' },
     ],
   },
 ];
