@@ -6,6 +6,6 @@ export const FACE_NAMES = [['plain', 'Yalın'], ['flip', 'Yaprak'], ['roll', 'Ka
 export const LISTS = [['always', 'Hep görünsün'], ['idle', 'Sayaç çalışırken gizle'], ['hidden', 'Gizli kalsın']];
 export const SOUNDS = [
   ['off', 'Kapalı'], ['rain', 'Yağmur'], ['fire', 'Odun ateşi'], ['stream', 'Dere'],
-  ['waves', 'Dalgalar'], ['wind', 'Rüzgâr'], ['birds', 'Kuşlar'], ['night', 'Gece böcekleri'],
-  ['cafe', 'Kafe'], ['train', 'Tren'], ['brown', 'Kahverengi gürültü'], ['pink', 'Pembe gürültü'],
+  ['waves', 'Dalgalar'], ['wind', 'Rüzgâr'], ['birds', 'Kuşlar'], ['cafe', 'Kafe'],
+  ['train', 'Tren'], ['brown', 'Kahverengi gürültü'], ['pink', 'Pembe gürültü'],
 ];

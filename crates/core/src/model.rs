@@ -125,7 +125,6 @@ pub enum SoundKind {
     Waves,
     Wind,
     Birds,
-    Night,
     Cafe,
     Train,
     Brown,

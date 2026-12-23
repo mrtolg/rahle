@@ -16,7 +16,7 @@ Rahle is a Tauri app: the timer, statistics and storage are plain Rust, and the 
 - Counts down to exams. Give an exam a target number of hours and Rahle tells you how much a day that comes to and how far along you are today. It counts the tasks whose subject is the exam's name, so call the exam `Matematik` if the tasks say `@Matematik`.
 - Draws the day as a ruler along the bottom: finished sessions, the session in progress and where it will end, and today's exams.
 - Leaves only the clock on screen while a focus session runs. Move the pointer and everything else comes back for a moment.
-- Plays recordings of rain, a wood fire, a stream, waves, wind, birds, crickets, a café or a train, or brown and pink noise generated in the app. The recordings are public domain; [CREDITS.md](ui/sounds/CREDITS.md) says where each one comes from.
+- Plays recordings of rain, a wood fire, a stream, waves, wind, birds, a café or a train, or brown and pink noise generated in the app. The recordings are public domain; [CREDITS.md](ui/sounds/CREDITS.md) says where each one comes from.
 - Keeps a study log: each day's sessions with their times, tasks and subjects, week by week.
 - Comments on the log with a handful of fixed rules, for example when an exam is getting less time than it needs, or when you have worked for long without a break. The rules run on the computer; no AI service is involved.
 - Takes a note when something crosses your mind mid-session, and lists the notes at the break.

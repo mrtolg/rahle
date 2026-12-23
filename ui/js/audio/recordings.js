@@ -8,7 +8,6 @@ export const RECORDINGS = {
   waves: 76,
   wind: 70,
   birds: 74,
-  night: 44.0083,
   cafe: 76,
   train: 34,
 };
