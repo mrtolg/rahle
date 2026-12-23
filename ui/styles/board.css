@@ -274,7 +274,9 @@ html[data-scene] .lower, html[data-scene] .ruler { opacity: 0.3; }
 .col-head { display: flex; align-items: baseline; justify-content: space-between; min-height: 2rem; padding-inline: 0.5rem; font-size: 1.05rem; font-weight: 600; }
 .col-head .col-label { font-size: var(--small); font-weight: 400; color: var(--muted); }
 
-.rows { display: grid; }
+/* Room for all that shows at first. A list opened in full scrolls inside it, so the clock keeps its place. */
+.rows { display: grid; max-height: max(19.5rem, 30dvh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+.rows :focus-visible { outline-offset: -2px; }
 .rows li {
   display: grid;
   grid-column: 1 / -1;
@@ -286,8 +288,9 @@ html[data-scene] .lower, html[data-scene] .ruler { opacity: 0.3; }
   transition: background-color 120ms;
 }
 .rows li:hover { background: var(--hover); }
-.rows li.more { display: block; padding: 0.5rem; color: var(--muted); font-size: var(--small); }
-.rows li.more:hover { background: none; }
+:is(#task-list, #dl-list) .more { display: block; padding: 0; }
+.more button { width: 100%; min-height: 2.3rem; padding: 0 0.6rem; border: 0; background: none; color: var(--muted); text-align: left; transition: color 120ms; }
+.more button:hover { color: var(--fg); }
 
 #task-list { grid-template-columns: auto minmax(0, 1fr) auto auto 28px; }
 #task-list li { padding-left: 0.2rem; }
