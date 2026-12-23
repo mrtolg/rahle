@@ -46,7 +46,8 @@ pub struct TimerState {
     pub mode: TimerMode,
     /// Set while a countdown phase is running.
     pub ends_at_ms: Option<Ms>,
-    /// Time left in a countdown phase that is idle or paused.
+    /// Time left in a paused countdown phase. None for one that waits to be
+    /// started: its length is still up to the settings.
     pub remaining_ms: Option<Ms>,
     /// Start of the current running stretch; None unless running.
     pub segment_started_at_ms: Option<Ms>,

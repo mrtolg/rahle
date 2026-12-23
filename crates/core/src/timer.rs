@@ -40,6 +40,10 @@ impl Timer {
     /// `alive` comes back to be logged.
     pub fn restore(state: TimerState, alive: Option<Ms>) -> (Self, Option<Session>) {
         let mut timer = Self { state };
+        if timer.state.status == Status::Idle {
+            // Version 0.1.1 saved the length of a waiting phase, which would hide a change to it.
+            timer.state.remaining_ms = None;
+        }
         if timer.state.status != Status::Running {
             return (timer, None);
         }
@@ -183,7 +187,7 @@ impl Timer {
             Phase::ShortBreak => Phase::Focus,
         };
 
-        self.enter(next, break_len, cfg);
+        self.enter(next, break_len);
         self.begin(now, cfg);
         events.push(TimerEvent::PhaseEnded { finished, next });
         events
@@ -222,7 +226,7 @@ impl Timer {
             Phase::ShortBreak => Phase::Focus,
         };
 
-        self.enter(next, None, cfg);
+        self.enter(next, None);
         if cfg.auto_advance {
             self.begin(now, cfg);
         }
@@ -264,15 +268,16 @@ impl Timer {
             .collect()
     }
 
-    /// Moves to `next` as an idle phase with its length ready in `remaining_ms`.
-    fn enter(&mut self, next: Phase, len: Option<Ms>, cfg: &Settings) {
+    /// Moves to `next` as an idle phase. Without a `len` of its own it gets the
+    /// configured length when it starts.
+    fn enter(&mut self, next: Phase, len: Option<Ms>) {
         let s = &mut self.state;
         s.phase = next;
         s.status = Status::Idle;
         s.ends_at_ms = None;
         s.segment_started_at_ms = None;
         s.elapsed_ms = 0;
-        s.remaining_ms = len.or_else(|| configured_len(next, cfg));
+        s.remaining_ms = len;
     }
 
     /// Starts the current idle phase running at `now`.
@@ -403,7 +408,7 @@ mod tests {
             assert_eq!(t.state().cycle, round);
             assert_eq!(t.state().status, Status::Idle);
             let brk = if round == 4 { 15 * M } else { 5 * M };
-            assert_eq!(t.state().remaining_ms, Some(brk));
+            assert_eq!(t.state().remaining_ms, None);
 
             t.start(now, &c);
             assert_eq!(t.state().task_id, Some(3));
@@ -412,7 +417,7 @@ mod tests {
             let ev = t.tick(now, &c);
             assert!(sessions(&ev).is_empty());
             assert_eq!(ended(&ev), Some((expect_next, Phase::Focus)));
-            assert_eq!(t.state().remaining_ms, Some(25 * M));
+            assert_eq!(t.state().remaining_ms, None);
         }
         assert_eq!(t.state().cycle, 0);
     }
@@ -548,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn auto_advance_off_leaves_idle_with_length_ready() {
+    fn auto_advance_off_leaves_the_next_phase_waiting() {
         let c = cfg();
         let mut t = Timer::default();
         t.start(0, &c);
@@ -558,8 +563,33 @@ mod tests {
         assert_eq!(s.ends_at_ms, None);
         assert_eq!(s.segment_started_at_ms, None);
         assert_eq!(s.elapsed_ms, 0);
-        assert_eq!(s.remaining_ms, Some(5 * M));
+        assert_eq!(s.remaining_ms, None);
         assert_eq!(t.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_length_changed_while_a_phase_waits_applies_to_it() {
+        let mut t = Timer::default();
+        t.start(0, &cfg());
+        t.tick(25 * M, &cfg());
+        let longer = Settings {
+            focus_min: 50,
+            short_break_min: 10,
+            ..cfg()
+        };
+        t.start(25 * M, &longer);
+        assert_eq!(t.state().ends_at_ms, Some(35 * M));
+        t.tick(35 * M, &cfg());
+        t.start(35 * M, &longer);
+        assert_eq!(t.state().ends_at_ms, Some(85 * M));
+
+        // Version 0.1.1 saved the length together with the waiting phase.
+        let saved = TimerState {
+            remaining_ms: Some(25 * M),
+            ..TimerState::default()
+        };
+        let (t, _) = Timer::restore(saved, None);
+        assert_eq!(t.state(), &TimerState::default());
     }
 
     #[test]
