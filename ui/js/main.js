@@ -204,6 +204,8 @@ function syncIdlePrompt({ away, settings }) {
   if (asking) setText($('#idle-text'), awayText(away, settings.hour24));
   idlePrompt.hidden = !asking;
   if (!appears) return;
+  // An open panel would cover the question, and gives the focus back as it closes.
+  document.querySelector(':popover-open')?.hidePopover();
   closeSheet();
   // Not on a button: the next Space or Enter would answer before the question is read.
   if (!typing(document.activeElement)) idlePrompt.focus();
@@ -229,6 +231,8 @@ async function boot() {
   initTips();
   $('#idle-yes').addEventListener('click', () => api.idleAnswer(true));
   $('#idle-no').addEventListener('click', () => api.idleAnswer(false));
+  // A click on an answer leaves the focus in a note or task that is being typed, or the rest would run as shortcuts.
+  idlePrompt.addEventListener('mousedown', (e) => e.preventDefault());
   $('#btn-week').addEventListener('click', openHistory);
   listsButton.addEventListener('click', () => showLists(root.dataset.lists !== 'on'));
   if (/Mac/.test(navigator.platform)) {
