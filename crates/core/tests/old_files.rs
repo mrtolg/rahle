@@ -47,7 +47,7 @@ fn files_from_0_1_1_load_whole() {
     let sessions = text.lines().map(|l| serde_json::from_str(l).unwrap());
     assert_kept(
         &Value::Array(sessions.collect()),
-        &to_value(load_sessions(dir.path())).unwrap(),
+        &to_value(load_sessions(dir.path()).unwrap()).unwrap(),
         "sessions",
     );
 }

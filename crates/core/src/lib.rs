@@ -1,5 +1,6 @@
 pub mod history;
 pub mod idle;
+pub mod log;
 pub mod model;
 pub mod remarks;
 pub mod screen;

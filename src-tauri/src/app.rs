@@ -1,17 +1,18 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rahle_core::history;
 use rahle_core::idle::IdleWatch;
+use rahle_core::log::StudyLog;
 use rahle_core::model::{
     History, Id, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode,
 };
 use rahle_core::remarks::{remarks, Facts};
 use rahle_core::sessions;
 use rahle_core::stats;
-use rahle_core::store::{self, Loaded, Persisted};
+use rahle_core::store::{self, Persisted};
 use rahle_core::timer::{Timer, TimerEvent};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -30,14 +31,15 @@ pub struct Core {
     pub dir: PathBuf,
     pub data: Persisted,
     pub timer: Timer,
-    sessions: Vec<Session>,
+    log: StudyLog,
     /// Finished tasks that have left the list.
     done: Vec<Task>,
     last_day: i64,
     /// When the mark for a crash was last written.
     last_alive: Ms,
     idle: IdleWatch,
-    save_failure_reported: bool,
+    /// The last save left something out, and the user has been told.
+    save_failed: bool,
 }
 
 pub fn now_ms() -> Ms {
@@ -60,20 +62,23 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> bool {
         .is_ok()
 }
 
-/// A backup or antivirus program can hold the file for a moment, so a failed read is tried again.
-fn load_state_patiently(dir: &Path) -> io::Result<Loaded> {
+/// A backup or antivirus program can hold a file for a moment, so a failed read is tried again.
+fn patiently<T>(read: impl Fn() -> io::Result<T>) -> io::Result<T> {
     for _ in 0..10 {
-        if let Ok(loaded) = store::load_state(dir) {
-            return Ok(loaded);
+        if let Ok(value) = read() {
+            return Ok(value);
         }
         std::thread::sleep(Duration::from_millis(300));
     }
-    store::load_state(dir)
+    read()
 }
 
 impl Core {
     pub fn load(app: &AppHandle, dir: PathBuf) -> io::Result<Self> {
-        let loaded = load_state_patiently(&dir)?;
+        let sessions = patiently(|| store::load_sessions(&dir))?;
+        let away = patiently(|| store::load_away(&dir))?;
+        let done = patiently(|| store::load_done(&dir))?;
+        let loaded = patiently(|| store::load_state(&dir))?;
         if let Some(backup) = &loaded.recovered_from {
             let body = format!(
                 "Görevler, sınavlar, notlar ve ayarlar sıfırdan başladı. Eski dosya burada duruyor: {}",
@@ -82,20 +87,24 @@ impl Core {
             notify(app, "Kayıtlı veriler okunamadı", &body);
         }
         let data = loaded.state;
+        // Taking the mark deletes it, so it comes last.
         let (timer, cut_off) = Timer::restore(data.timer.clone(), store::take_alive(&dir));
+        let now = now_ms();
         let mut core = Self {
             timer,
             data,
-            sessions: store::load_sessions(&dir),
-            done: store::load_done(&dir),
-            last_day: stats::local_day(now_ms(), utc_offset_min()),
+            log: StudyLog::new(dir.clone(), sessions, away),
+            done,
+            last_day: stats::local_day(now, utc_offset_min()),
             last_alive: 0,
             idle: IdleWatch::default(),
-            save_failure_reported: false,
+            save_failed: false,
             dir,
         };
-        if let Some(session) = cut_off {
-            core.record(app, session);
+        if let Some(stretch) = cut_off {
+            let stretch = core.named(stretch);
+            core.log.recover(stretch);
+            core.commit(app, now);
         }
         Ok(core)
     }
@@ -111,9 +120,9 @@ impl Core {
             tasks: self.data.tasks.clone(),
             deadlines: self.data.deadlines.clone(),
             notes: self.data.notes.clone(),
-            today: stats::day_stats(&self.sessions, today, offset),
-            week: stats::week_stats(&self.sessions, today, offset),
-            pace: stats::pace(&self.data.deadlines, &self.sessions, now, offset),
+            today: stats::day_stats(self.log.sessions(), today, offset),
+            week: stats::week_stats(self.log.sessions(), today, offset),
+            pace: stats::pace(&self.data.deadlines, self.log.sessions(), now, offset),
             remarks: self.remarks(&self.sessions_until(now), now, offset),
             away: self.idle.pending().to_vec(),
             now_ms: now,
@@ -160,7 +169,7 @@ impl Core {
     /// Finished sessions and the one in progress.
     fn sessions_until(&self, now: Ms) -> Vec<Session> {
         let running = self.timer.running_stretch(now).map(|s| self.named(s));
-        self.sessions.iter().cloned().chain(running).collect()
+        self.log.sessions().iter().cloned().chain(running).collect()
     }
 
     fn named(&self, session: Session) -> Session {
@@ -190,18 +199,13 @@ impl Core {
         }
     }
 
-    fn record(&mut self, app: &AppHandle, session: Session) {
-        let session = self.named(session);
-        if let Err(e) = store::append_session(&self.dir, &session) {
-            self.report_save_failure(app, &e);
-        }
-        self.sessions.push(session);
-    }
-
     pub fn apply(&mut self, app: &AppHandle, events: Vec<TimerEvent>) {
         for event in events {
             match event {
-                TimerEvent::SessionRecorded(session) => self.record(app, session),
+                TimerEvent::SessionRecorded(session) => {
+                    let session = self.named(session);
+                    self.log.add(session);
+                }
                 TimerEvent::PhaseEnded { finished, next } => {
                     let _ = app.emit("phase-ended", json!({ "finished": finished, "next": next }));
                     if self.data.settings.notify {
@@ -223,8 +227,11 @@ impl Core {
     pub fn commit(&mut self, app: &AppHandle, now: Ms) {
         let snapshot = self.snapshot(now);
         self.data.timer = snapshot.timer.clone();
-        match store::save_state(&self.dir, &self.data) {
-            Ok(()) => self.save_failure_reported = false,
+        // Both are tried, also when the first one fails.
+        let logged = self.log.write();
+        let saved = store::save_state(&self.dir, &self.data);
+        match logged.and(saved) {
+            Ok(()) => self.save_failed = false,
             Err(e) => self.report_save_failure(app, &e),
         }
         let _ = app.emit("snapshot", snapshot);
@@ -248,12 +255,7 @@ impl Core {
         }
         let events = self.timer.pause_without(&away, now);
         self.apply(app, events);
-        for stretch in &away {
-            if let Err(e) = store::append_away(&self.dir, stretch) {
-                self.report_save_failure(app, &e);
-            }
-        }
-        self.sessions = sessions::without(std::mem::take(&mut self.sessions), &away);
+        self.log.take_out(&away);
     }
 
     fn focus_running(&self) -> bool {
@@ -306,8 +308,8 @@ impl Core {
 
     fn report_save_failure(&mut self, app: &AppHandle, error: &io::Error) {
         eprintln!("could not write to {}: {error}", self.dir.display());
-        if !self.save_failure_reported {
-            self.save_failure_reported = true;
+        if !self.save_failed {
+            self.save_failed = true;
             notify(
                 app,
                 "Veriler kaydedilemedi",
@@ -343,6 +345,7 @@ pub fn spawn_scheduler(app: AppHandle) {
             core.apply(&app, events);
             dirty |= core.day_changed(now);
             dirty |= core.check_idle(now);
+            dirty |= core.save_failed;
             core.mark_alive(now);
             if dirty {
                 core.commit(&app, now);

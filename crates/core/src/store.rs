@@ -1,12 +1,11 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::model::{Away, Deadline, Id, Ms, Note, Session, Settings, Task, TimerState};
-use crate::sessions::without;
 
 pub const VERSION: u32 = 1;
 
@@ -169,18 +168,22 @@ pub fn save_state(dir: &Path, state: &Persisted) -> io::Result<()> {
     fs::rename(&tmp, dir.join(STATE_FILE))
 }
 
-pub fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
+pub(crate) fn append_session(dir: &Path, session: &Session) -> io::Result<()> {
     append_line(dir, SESSIONS_FILE, session)
 }
 
-pub fn load_sessions(dir: &Path) -> Vec<Session> {
-    without(load_lines(dir, SESSIONS_FILE), &load_lines(dir, AWAY_FILE))
+/// The sessions as they were written, with the time from `load_away` still in them.
+pub fn load_sessions(dir: &Path) -> io::Result<Vec<Session>> {
+    load_lines(dir, SESSIONS_FILE)
 }
 
-/// Notes time that turned out not to be study. The sessions around it stay as
-/// they were written and are cut when they are read.
-pub fn append_away(dir: &Path, away: &Away) -> io::Result<()> {
+pub(crate) fn append_away(dir: &Path, away: &Away) -> io::Result<()> {
     append_line(dir, AWAY_FILE, away)
+}
+
+/// Time that turned out not to be study.
+pub fn load_away(dir: &Path) -> io::Result<Vec<Away>> {
+    load_lines(dir, AWAY_FILE)
 }
 
 /// Archives a finished task that is leaving the list.
@@ -188,15 +191,15 @@ pub fn append_done(dir: &Path, task: &Task) -> io::Result<()> {
     append_line(dir, DONE_FILE, task)
 }
 
-pub fn load_done(dir: &Path) -> Vec<Task> {
+pub fn load_done(dir: &Path) -> io::Result<Vec<Task>> {
     let mut tasks: Vec<Task> = Vec::new();
-    for task in load_lines::<Task>(dir, DONE_FILE) {
+    for task in load_lines::<Task>(dir, DONE_FILE)? {
         // Written twice when the app stops before the shortened list is saved.
         if !tasks.contains(&task) {
             tasks.push(task);
         }
     }
-    tasks
+    Ok(tasks)
 }
 
 /// Leaves a mark that the app was still running at `now`.
@@ -237,15 +240,15 @@ fn append_line<T: Serialize>(dir: &Path, file: &str, value: &T) -> io::Result<()
     file.write_all(&line)
 }
 
-fn load_lines<T: DeserializeOwned>(dir: &Path, file: &str) -> Vec<T> {
-    let Ok(file) = File::open(dir.join(file)) else {
-        return Vec::new();
+fn load_lines<T: DeserializeOwned>(dir: &Path, file: &str) -> io::Result<Vec<T>> {
+    let bytes = match fs::read(dir.join(file)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        read => read?,
     };
-    BufReader::new(file)
-        .split(b'\n')
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_slice(&line).ok())
-        .collect()
+    Ok(bytes
+        .split(|b| *b == b'\n')
+        .filter_map(|line| serde_json::from_slice(line).ok())
+        .collect())
 }
 
 #[cfg(test)]
@@ -391,7 +394,7 @@ mod tests {
         let loaded = load_state(&dir.path().join("nope")).unwrap();
         assert_eq!(loaded.state, Persisted::default());
         assert!(loaded.recovered_from.is_none());
-        assert!(load_sessions(&dir.path().join("nope")).is_empty());
+        assert_eq!(load_sessions(&dir.path().join("nope")).unwrap(), []);
     }
 
     #[test]
@@ -591,7 +594,21 @@ mod tests {
         let sub = dir.path().join("new");
         append_session(&sub, &session(1)).unwrap();
         append_session(&sub, &session(2)).unwrap();
-        assert_eq!(load_sessions(&sub), vec![session(1), session(2)]);
+        assert_eq!(load_sessions(&sub).unwrap(), vec![session(1), session(2)]);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_read_is_not_taken_for_a_missing_one() {
+        let dir = tempdir().unwrap();
+        assert_eq!(load_sessions(dir.path()).unwrap(), []);
+        assert_eq!(load_away(dir.path()).unwrap(), []);
+        assert_eq!(load_done(dir.path()).unwrap(), []);
+        for file in ["sessions.jsonl", "away.jsonl", "done.jsonl"] {
+            fs::create_dir(dir.path().join(file)).unwrap();
+        }
+        assert!(load_sessions(dir.path()).is_err());
+        assert!(load_away(dir.path()).is_err());
+        assert!(load_done(dir.path()).is_err());
     }
 
     #[test]
@@ -603,7 +620,7 @@ mod tests {
         f.write_all(b"\n   \nnot json\n{\"start_ms\":5,\"end_")
             .unwrap();
         drop(f);
-        assert_eq!(load_sessions(dir.path()), vec![session(1)]);
+        assert_eq!(load_sessions(dir.path()).unwrap(), vec![session(1)]);
     }
 
     #[test]
@@ -615,7 +632,10 @@ mod tests {
         f.write_all(b"{\"start_ms\":5,\"end_").unwrap();
         drop(f);
         append_session(dir.path(), &session(3)).unwrap();
-        assert_eq!(load_sessions(dir.path()), vec![session(1), session(3)]);
+        assert_eq!(
+            load_sessions(dir.path()).unwrap(),
+            vec![session(1), session(3)]
+        );
     }
 
     #[test]
@@ -631,7 +651,7 @@ mod tests {
         append_session(dir.path(), &session(3)).unwrap();
         append_session(dir.path(), &session(4)).unwrap();
         assert_eq!(
-            load_sessions(dir.path()),
+            load_sessions(dir.path()).unwrap(),
             [session(1), session(3), session(4)]
         );
     }
@@ -644,7 +664,7 @@ mod tests {
             "{\"start_ms\":1,\"end_ms\":2}\n",
         )
         .unwrap();
-        let got = load_sessions(dir.path());
+        let got = load_sessions(dir.path()).unwrap();
         assert_eq!(
             got,
             vec![Session {
@@ -654,31 +674,6 @@ mod tests {
                 task: None,
                 subject: None
             }]
-        );
-    }
-
-    #[test]
-    fn time_away_is_cut_from_the_log_without_rewriting_it() {
-        let dir = tempdir().unwrap();
-        let hour = Session {
-            end_ms: 3_600_000,
-            ..session(0)
-        };
-        append_session(dir.path(), &hour).unwrap();
-        let written = fs::read(dir.path().join("sessions.jsonl")).unwrap();
-        let away = Away {
-            from_ms: 600_000,
-            to_ms: 1_200_000,
-        };
-        append_away(dir.path(), &away).unwrap();
-        let spans: Vec<_> = load_sessions(dir.path())
-            .iter()
-            .map(|s| (s.start_ms, s.end_ms))
-            .collect();
-        assert_eq!(spans, [(0, 600_000), (1_200_000, 3_600_000)]);
-        assert_eq!(
-            fs::read(dir.path().join("sessions.jsonl")).unwrap(),
-            written
         );
     }
 
@@ -704,12 +699,12 @@ mod tests {
             done: true,
             done_at_ms: Some(at),
         };
-        assert!(load_done(dir.path()).is_empty());
+        assert!(load_done(dir.path()).unwrap().is_empty());
         append_done(dir.path(), &done(1, 10)).unwrap();
         append_done(dir.path(), &done(2, 20)).unwrap();
         // The app can stop after writing the history and before saving the
         // list, and then archives the same task again on the next start.
         append_done(dir.path(), &done(1, 10)).unwrap();
-        assert_eq!(load_done(dir.path()), [done(1, 10), done(2, 20)]);
+        assert_eq!(load_done(dir.path()).unwrap(), [done(1, 10), done(2, 20)]);
     }
 }
