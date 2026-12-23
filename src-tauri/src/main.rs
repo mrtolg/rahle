@@ -7,7 +7,7 @@ mod tray;
 mod wake;
 mod window;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -18,6 +18,16 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 use app::{mutate, notify, spawn_scheduler, Core, Shared};
 use window::Geometry;
+
+fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    // The end-to-end tests point this at a scratch folder so they never touch real data.
+    let dir = match std::env::var_os("RAHLE_DATA_DIR") {
+        Some(dir) => dir.into(),
+        None => app.path().app_data_dir()?,
+    };
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
 
 /// Returns only in the first copy of Rahle on this data folder. Any other hands
 /// over to it and exits.
@@ -66,7 +76,7 @@ fn main() {
         })
         .build();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -99,13 +109,7 @@ fn main() {
             commands::toggle_fullscreen,
         ])
         .setup(move |app| {
-            // The end-to-end tests point this at a scratch folder so they never touch real data.
-            let dir = match std::env::var_os("RAHLE_DATA_DIR") {
-                Some(dir) => dir.into(),
-                None => app.path().app_data_dir()?,
-            };
-            std::fs::create_dir_all(&dir)?;
-            be_the_only_copy(app.handle(), &dir);
+            let dir = data_dir(app.handle())?;
             let core =
                 Core::load(app.handle(), dir.clone()).unwrap_or_else(|e| give_up(app.handle(), &e));
             let mode = core.data.settings.window_mode;
@@ -142,16 +146,21 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("failed to start Rahle")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                // Shutting the computer down or quitting from a menu closes no window first.
-                commands::save_geometry(app);
-                // Stop the clock so time while the app is closed isn't counted.
-                mutate(app, |core, now| {
-                    let events = core.timer.pause(now);
-                    core.apply(app, events);
-                });
-            }
-        });
+        .expect("failed to start Rahle");
+
+    // Tauri creates the window before it calls `setup`, too late for a copy that has to leave.
+    let dir = data_dir(app.handle()).expect("no data folder");
+    be_the_only_copy(app.handle(), &dir);
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            // Shutting the computer down or quitting from a menu closes no window first.
+            commands::save_geometry(app);
+            // Stop the clock so time while the app is closed isn't counted.
+            mutate(app, |core, now| {
+                let events = core.timer.pause(now);
+                core.apply(app, events);
+            });
+        }
+    });
 }
