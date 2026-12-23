@@ -38,6 +38,9 @@ pub struct Core {
     last_alive: Ms,
     /// The last save left something out, and the user has been told.
     save_failed: bool,
+    /// The state on disk misses a gap in the study since then: a pause, an absence
+    /// or the time the app was closed.
+    gap_unsaved: bool,
 }
 
 pub fn now_ms() -> Ms {
@@ -100,6 +103,7 @@ impl Core {
             last_day: stats::local_day(now, utc_offset_min()),
             last_alive: 0,
             save_failed: false,
+            gap_unsaved: true,
             dir,
         };
         if let Some(stretch) = cut_off {
@@ -234,6 +238,8 @@ impl Core {
         // Both are tried, also when the first one fails.
         let logged = self.log.write();
         let saved = store::save_state(&self.dir, &self.data);
+        let gap = !self.focus_running() || self.data.idle.in_progress();
+        self.gap_unsaved = saved.is_err() && (self.gap_unsaved || gap);
         match logged.and(saved) {
             Ok(()) => self.save_failed = false,
             Err(e) => self.report_save_failure(app, &e),
@@ -298,9 +304,10 @@ impl Core {
     }
 
     /// Leaves a mark on disk every minute of focus or of an absence, so that a
-    /// crash or a power cut costs no more than that.
+    /// crash or a power cut costs no more than that. After a gap that isn't saved
+    /// it stays where it is, or the gap would come back as study.
     fn mark_alive(&mut self, now: Ms) {
-        if !self.under_way() || (now - self.last_alive).abs() < 60_000 {
+        if self.gap_unsaved || !self.under_way() || (now - self.last_alive).abs() < 60_000 {
             return;
         }
         self.last_alive = now;
