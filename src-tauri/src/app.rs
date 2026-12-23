@@ -6,9 +6,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rahle_core::history;
 use rahle_core::idle::IdleWatch;
 use rahle_core::model::{
-    History, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode, TimerState,
+    History, Id, Ms, Phase, Remark, Session, Snapshot, Status, Task, TimerMode, TimerState,
 };
 use rahle_core::remarks::{remarks, Facts};
+use rahle_core::sessions;
 use rahle_core::stats;
 use rahle_core::store::{self, Loaded, Persisted};
 use rahle_core::timer::{Timer, TimerEvent};
@@ -32,6 +33,8 @@ pub struct Core {
     sessions: Vec<Session>,
     /// Finished tasks that have left the list.
     done: Vec<Task>,
+    /// The task the timer was on when it was taken off the list.
+    removed: Option<Task>,
     last_day: i64,
     idle: IdleWatch,
     save_failure_reported: bool,
@@ -99,6 +102,7 @@ impl Core {
             timer,
             sessions,
             done,
+            removed: None,
             last_day: stats::local_day(now_ms(), utc_offset_min()),
             idle: IdleWatch::default(),
             save_failure_reported: false,
@@ -167,14 +171,15 @@ impl Core {
         self.sessions.iter().cloned().chain(running).collect()
     }
 
-    /// Copies the task's title and subject onto the session.
-    fn named(&self, mut session: Session) -> Session {
-        let task = session
-            .task_id
-            .and_then(|id| self.data.tasks.iter().find(|t| t.id == id));
-        session.task = task.map(|t| t.title.clone());
-        session.subject = task.and_then(|t| t.subject.clone());
-        session
+    fn named(&self, session: Session) -> Session {
+        sessions::named(
+            session,
+            self.data
+                .tasks
+                .iter()
+                .chain(&self.removed)
+                .chain(&self.done),
+        )
     }
 
     /// Moves tasks finished on an earlier day from the list to the history.
@@ -229,6 +234,16 @@ impl Core {
             Err(e) => self.report_save_failure(app, &e),
         }
         let _ = app.emit("snapshot", snapshot);
+    }
+
+    pub fn remove_task(&mut self, id: Id) {
+        let tasks = &mut self.data.tasks;
+        if let Some(at) = tasks.iter().position(|t| t.id == id) {
+            let task = tasks.remove(at);
+            if self.timer.state().task_id == Some(id) {
+                self.removed = Some(task);
+            }
+        }
     }
 
     pub fn toggle(&mut self, now: Ms) -> Vec<TimerEvent> {

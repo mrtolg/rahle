@@ -117,7 +117,7 @@ pub fn task_select(app: AppHandle, id: Option<Id>) {
 
 #[tauri::command]
 pub fn task_remove(app: AppHandle, id: Id) {
-    mutate(&app, |core, _| core.data.tasks.retain(|t| t.id != id));
+    mutate(&app, |core, _| core.remove_task(id));
 }
 
 #[tauri::command]
