@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "settings": {
+    "timer_mode": "pomodoro",
+    "focus_min": 50,
+    "short_break_min": 10,
+    "long_break_min": 15,
+    "long_every": 4,
+    "auto_advance": false,
+    "hour24": true,
+    "show_seconds": false,
+    "clock_face": "flip",
+    "hero_timer": false,
+    "quiet_focus": true,
+    "theme": "dark",
+    "accent": "teal",
+    "lists": "always",
+    "sound": "fire",
+    "volume": 0.25,
+    "duck_on_break": true,
+    "chime": true,
+    "notify": true,
+    "idle_check": true,
+    "idle_minutes": 10,
+    "night_dim": true,
+    "break_scene": false,
+    "remarks": true,
+    "autostart": false,
+    "window_mode": "board",
+    "day_start_hour": 0,
+    "day_end_hour": 24,
+    "setup_done": true
+  },
+  "timer": {
+    "phase": "short_break",
+    "status": "paused",
+    "mode": "pomodoro",
+    "ends_at_ms": null,
+    "remaining_ms": 420000,
+    "segment_started_at_ms": null,
+    "phase_started_at_ms": null,
+    "elapsed_ms": 180000,
+    "cycle": 1,
+    "task_id": 3
+  },
+  "idle": {
+    "since": null,
+    "pending": [
+      {
+        "from_ms": 1766385000000,
+        "to_ms": 1766385900000
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "id": 3,
+      "title": "3. bölüm",
+      "subject": "Fizik II",
+      "done": false,
+      "done_at_ms": null
+    },
+    {
+      "id": 4,
+      "title": "özet çıkar",
+      "subject": null,
+      "done": true,
+      "done_at_ms": 1766386500000
+    }
+  ],
+  "deadlines": [
+    {
+      "id": 1,
+      "title": "Fizik II",
+      "at_ms": 1767592800000,
+      "target_hours": 20.0,
+      "created_at_ms": 1766379600000
+    },
+    {
+      "id": 2,
+      "title": "Tarih",
+      "at_ms": 1768111200000,
+      "target_hours": null,
+      "created_at_ms": 1766381400000
+    }
+  ],
+  "notes": [
+    {
+      "id": 5,
+      "text": "Işık hızı ödevini sor",
+      "at_ms": 1766384400000
+    }
+  ],
+  "removed": {
+    "id": 5,
+    "title": "eski konu",
+    "subject": "Tarih",
+    "done": false,
+    "done_at_ms": null
+  },
+  "next_id": 9
+}

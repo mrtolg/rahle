@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (24 December 2026)
 
 - Eight recorded sounds: rain, wood fire, stream, waves, wind, birds, café and train. All are public domain. The generated rain is gone; brown and pink noise stay
 - Sounds are picked from a panel (A), with one slider for the level. The up and down arrows and the mouse wheel over the button change it too
